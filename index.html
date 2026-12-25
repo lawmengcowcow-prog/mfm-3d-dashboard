@@ -169,8 +169,52 @@
     }
     .panel-header h2 { font-size: 12.5px; font-weight: 700; display: flex; align-items: center; gap: 7px; }
     .fids-tabs {
-      display: flex; gap: 4px; padding: 7px 10px; border-bottom: 1px solid var(--border);
+      display: flex; gap: 4px; padding: 7px 10px 5px;
       align-items: center; justify-content: space-between;
+    }
+    .fids-subfilters {
+      display: flex; flex-direction: column; gap: 6px;
+      padding: 0 10px 8px; border-bottom: 1px solid var(--border);
+    }
+    .fids-stage-seg {
+      display: flex; width: 100%;
+    }
+    .fids-stage-seg .ui-btn {
+      flex: 1; text-align: center; padding: 4px 4px; font-size: 11px;
+    }
+    .fids-cnt {
+      font-size: 10px; opacity: 0.82; margin-left: 2px; font-variant-numeric: tabular-nums;
+    }
+    .fids-search-wrap {
+      position: relative; display: flex; align-items: center; width: 100%;
+    }
+    .fids-search-icon {
+      position: absolute; left: 9px; font-size: 11.5px; color: var(--text-muted); pointer-events: none;
+    }
+    #fids-search {
+      width: 100%; background: var(--bg-chip); color: var(--text-main);
+      border: 1px solid var(--border); border-radius: 8px;
+      padding: 5px 26px 5px 27px; font-size: 11.5px; font-family: inherit;
+      outline: none; transition: border-color 0.16s ease, box-shadow 0.16s ease;
+      user-select: text; -webkit-user-select: text;
+    }
+    #fids-search::placeholder { color: var(--text-muted); }
+    #fids-search:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-glow);
+    }
+    #fids-search-clear {
+      position: absolute; right: 6px; border: none; background: transparent;
+      color: var(--text-muted); font-size: 11px; cursor: pointer;
+      padding: 2px 5px; border-radius: 5px; display: none;
+    }
+    #fids-search-clear:hover { color: var(--text-main); background: rgba(148, 163, 184, 0.2); }
+    .fids-empty {
+      padding: 22px 12px; text-align: center; font-size: 12px; color: var(--text-muted);
+    }
+    .fids-near-badge {
+      display: inline-block; width: 5px; height: 5px; border-radius: 50%;
+      background: var(--live); margin-right: 3px; vertical-align: middle;
     }
     .fids-list {
       overflow-y: auto; flex: 1; padding: 6px; display: flex; flex-direction: column; gap: 4px;
@@ -179,7 +223,7 @@
     .fids-list::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.4); border-radius: 4px; }
 
     .fids-row {
-      display: grid; grid-template-columns: 44px 68px 1fr 34px 96px;
+      display: grid; grid-template-columns: 52px 68px 1fr 32px 94px;
       align-items: center; gap: 5px; padding: 6px 8px;
       border-radius: 8px; font-size: 11.5px; cursor: pointer;
       background: var(--bg-chip); border: 1px solid transparent;
@@ -194,7 +238,7 @@
       background: var(--accent-glow); border-color: var(--accent);
     }
     .fids-row.cancelled { opacity: 0.78; }
-    .fids-time { font-weight: 700; font-variant-numeric: tabular-nums; }
+    .fids-time { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .fids-fno { font-weight: 700; color: var(--accent); display: flex; align-items: center; gap: 4px; }
     .fids-city { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-sub); }
     .fids-gate { text-align: center; font-weight: 600; font-size: 10.5px; color: var(--text-muted); }
@@ -383,6 +427,19 @@
         <button class="ui-btn" data-fids="ARR">抵澳 ARR</button>
       </div>
       <select id="opdate-select" class="ui-select" title="切換營運日分桶"></select>
+    </div>
+    <div class="fids-subfilters">
+      <div class="btn-seg fids-stage-seg" title="依起降進度分類（自動按最接近現在時間排序）">
+        <button class="ui-btn active" data-fids-stage="ALL">全部<span class="fids-cnt" id="cnt-stage-all"></span></button>
+        <button class="ui-btn" data-fids-stage="UPCOMING">即將/未起降<span class="fids-cnt" id="cnt-stage-up"></span></button>
+        <button class="ui-btn" data-fids-stage="COMPLETED">已起飛/已降落<span class="fids-cnt" id="cnt-stage-done"></span></button>
+        <button class="ui-btn" data-fids-stage="CANCELLED" id="btn-stage-cancel" style="display:none;flex:0.68">取消<span class="fids-cnt" id="cnt-stage-cancel"></span></button>
+      </div>
+      <div class="fids-search-wrap">
+        <span class="fids-search-icon">🔍</span>
+        <input type="text" id="fids-search" placeholder="搜尋航班號、城市、航司、登機口..." autocomplete="off" spellcheck="false" />
+        <button type="button" id="fids-search-clear" title="清除搜尋">✕</button>
+      </div>
     </div>
     <div class="fids-list" id="fids-list"></div>
   </aside>
@@ -3032,7 +3089,9 @@
     let modeOverride = 'AUTO'; // 'AUTO' | 'LIVE' | 'REPLAY' | 'SIM'
     let currentMode = 'LIVE';
     let selectedOpDate = '';
-    let fidsFilter = 'ALL';
+    let fidsFilter = 'ALL';      // 'ALL' | 'DEP' | 'ARR'
+    let fidsStageFilter = 'ALL'; // 'ALL' | 'UPCOMING' | 'COMPLETED' | 'CANCELLED'
+    let fidsSearchQuery = '';
 
     // Replay state
     let replayPlaying = true;
@@ -3239,7 +3298,7 @@
         }
         simNextSpawnAt = ATC.clockSec + 6;
       }
-      renderFidsList();
+      renderFidsList(true);
     }
 
     async function loadAndSyncData(isInitial = false) {
@@ -3300,8 +3359,50 @@
     // =========================================================================
     // 9. FIDS BOARD, 2D RADAR & SELECTED AIRCRAFT HUD
     // =========================================================================
-    function renderFidsList() {
+    function getFidsReferenceTs() {
+      if (currentMode === 'REPLAY' && selectedOpDate) {
+        return opDateStartEpoch(selectedOpDate) + replayMinuteOffset * 60_000;
+      }
+      return Date.now();
+    }
+
+    function classifyFlightStage(f, refTs) {
+      if (f.status_type === 'CANCELLED') return 'CANCELLED';
+      if (currentMode === 'REPLAY') {
+        const ts = f.event_ts || f.sched_ts || 0;
+        return ts <= refTs ? 'COMPLETED' : 'UPCOMING';
+      }
+      if (f.status_type === 'DEPARTED' || f.status_type === 'LANDED') {
+        return 'COMPLETED';
+      }
+      return 'UPCOMING';
+    }
+
+    function matchesFidsSearch(f, liveGate, query) {
+      if (!query) return true;
+      const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
+      if (tokens.length === 0) return true;
+      const gateStr = liveGate ? `g${liveGate} ${liveGate}` : (f.gate ? `g${f.gate} ${f.gate}` : '');
+      const haystack = [
+        f.flight_no,
+        f.city,
+        f.airline_name,
+        f.airline_code,
+        gateStr,
+        f.sched_time,
+        f.actual_time,
+        f.status_raw,
+        f.direction === 'DEP' ? '離澳 dep' : '抵澳 arr',
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return tokens.every((tok) => haystack.includes(tok));
+    }
+
+    function renderFidsList(resetScroll = false) {
       const listEl = document.getElementById('fids-list');
+      const prevScroll = listEl.scrollTop;
       document.getElementById('fids-opdate-label').textContent = selectedOpDate ? `· ${selectedOpDate}` : '';
 
       let flights = [];
@@ -3313,25 +3414,90 @@
 
       document.getElementById('total-flight-count').textContent = String(flights.length);
 
-      const filtered = flights.filter((f) => fidsFilter === 'ALL' || f.direction === fidsFilter);
+      const refTs = getFidsReferenceTs();
+      const liveGateMap = new Map();
+      for (const ac of ATC.aircraft) {
+        if (ac.flight?.key && ac.flight.assignedGate) {
+          liveGateMap.set(ac.flight.key, ac.flight.assignedGate);
+        }
+      }
+
+      // 1. Apply direction (ALL / DEP / ARR) & text search first so stage counters reflect current view
+      const baseFiltered = flights.filter((f) => {
+        if (fidsFilter !== 'ALL' && f.direction !== fidsFilter) return false;
+        return matchesFidsSearch(f, liveGateMap.get(f.key), fidsSearchQuery);
+      });
+
+      let cntUp = 0, cntDone = 0, cntCancel = 0;
+      for (const f of baseFiltered) {
+        const stg = classifyFlightStage(f, refTs);
+        if (stg === 'UPCOMING') cntUp++;
+        else if (stg === 'COMPLETED') cntDone++;
+        else if (stg === 'CANCELLED') cntCancel++;
+      }
+
+      document.getElementById('cnt-stage-all').textContent = `(${baseFiltered.length})`;
+      document.getElementById('cnt-stage-up').textContent = `(${cntUp})`;
+      document.getElementById('cnt-stage-done').textContent = `(${cntDone})`;
+      const cancelBtn = document.getElementById('btn-stage-cancel');
+      if (cntCancel > 0 || fidsStageFilter === 'CANCELLED') {
+        cancelBtn.style.display = '';
+        document.getElementById('cnt-stage-cancel').textContent = `(${cntCancel})`;
+      } else {
+        cancelBtn.style.display = 'none';
+      }
+
+      // 2. Apply stage category filter (ALL / UPCOMING / COMPLETED / CANCELLED)
+      const stageFiltered = baseFiltered.filter((f) => {
+        if (fidsStageFilter === 'ALL') return true;
+        return classifyFlightStage(f, refTs) === fidsStageFilter;
+      });
+
+      // 3. Sort by proximity to current reference time (closest to NOW at the very top!)
+      const sorted = stageFiltered.slice().sort((a, b) => {
+        const tsA = a.event_ts || a.sched_ts || refTs;
+        const tsB = b.event_ts || b.sched_ts || refTs;
+        const distA = Math.abs(tsA - refTs);
+        const distB = Math.abs(tsB - refTs);
+        if (Math.abs(distA - distB) > 30_000) return distA - distB;
+        // Tie-breaker: upcoming flights slightly ahead of completed ones, then flight_no
+        const stgA = classifyFlightStage(a, refTs) === 'UPCOMING' ? 0 : 1;
+        const stgB = classifyFlightStage(b, refTs) === 'UPCOMING' ? 0 : 1;
+        if (stgA !== stgB) return stgA - stgB;
+        return (a.flight_no || '').localeCompare(b.flight_no || '');
+      });
+
       listEl.innerHTML = '';
+
+      if (sorted.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'fids-empty';
+        empty.textContent = fidsSearchQuery
+          ? `找不到符合「${fidsSearchQuery}」的航班`
+          : '此分類目前無航班資料';
+        listEl.appendChild(empty);
+        return;
+      }
 
       const activeFlightKeys = new Set(ATC.aircraft.map((a) => a.flight.key));
       const selAc = ATC.aircraft.find((a) => a.id === ATC.selectedId);
 
-      for (const f of filtered) {
+      for (const f of sorted) {
         const row = document.createElement('div');
         const is3d = activeFlightKeys.has(f.key);
         const isSel = selAc && selAc.flight.key === f.key;
         row.className = `fids-row ${is3d ? 'active-3d' : ''} ${isSel ? 'selected' : ''} ${f.status_type === 'CANCELLED' ? 'cancelled' : ''}`;
 
         const dirArrow = f.direction === 'DEP' ? '🛫' : '🛬';
-        const liveAc = ATC.aircraft.find((a) => a.flight.key === f.key);
-        const gateLabel = liveAc?.flight.assignedGate ? `G${liveAc.flight.assignedGate}` : (f.gate ? `G${f.gate}` : '-');
+        const assignedGate = liveGateMap.get(f.key);
+        const gateLabel = assignedGate ? `G${assignedGate}` : (f.gate ? `G${f.gate}` : '-');
         const stText = f.status_raw || f.status_type;
+        const ts = f.event_ts || f.sched_ts || refTs;
+        const isNearNow = f.status_type !== 'CANCELLED' && Math.abs(ts - refTs) <= 30 * 60_000;
+        const nearDot = isNearNow ? '<span class="fids-near-badge" title="接近現在時間 (±30分鐘內)"></span>' : '';
 
         row.innerHTML = `
-          <span class="fids-time">${f.sched_time || '--:--'}</span>
+          <span class="fids-time">${nearDot}${f.sched_time || '--:--'}</span>
           <span class="fids-fno">${dirArrow}${f.flight_no}</span>
           <span class="fids-city" title="${f.airline_name} · ${f.city}">${f.city}</span>
           <span class="fids-gate">${gateLabel}</span>
@@ -3342,7 +3508,7 @@
           let targetAc = ATC.aircraft.find((a) => a.flight.key === f.key);
           if (!targetAc && f.status_type !== 'CANCELLED') {
             targetAc = ATC.spawnAircraft(f, 'ACTIVE');
-            renderFidsList();
+            renderFidsList(false);
           }
           if (targetAc) {
             selectAircraft(targetAc.id, true);
@@ -3350,6 +3516,8 @@
         });
         listEl.appendChild(row);
       }
+
+      listEl.scrollTop = resetScroll ? 0 : prevScroll;
     }
 
     function selectAircraft(acId, focusCam = false) {
@@ -3713,8 +3881,39 @@
       btn.addEventListener('click', () => {
         fidsFilter = btn.dataset.fids;
         document.querySelectorAll('[data-fids]').forEach((b) => b.classList.toggle('active', b === btn));
-        renderFidsList();
+        renderFidsList(true);
       });
+    });
+    document.querySelectorAll('[data-fids-stage]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        fidsStageFilter = btn.dataset.fidsStage;
+        document.querySelectorAll('[data-fids-stage]').forEach((b) => b.classList.toggle('active', b === btn));
+        renderFidsList(true);
+      });
+    });
+    const fidsSearchInput = document.getElementById('fids-search');
+    const fidsSearchClear = document.getElementById('fids-search-clear');
+    fidsSearchInput.addEventListener('input', () => {
+      fidsSearchQuery = fidsSearchInput.value.trim();
+      fidsSearchClear.style.display = fidsSearchInput.value.length > 0 ? 'block' : 'none';
+      renderFidsList(true);
+    });
+    fidsSearchInput.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') {
+        fidsSearchInput.value = '';
+        fidsSearchQuery = '';
+        fidsSearchClear.style.display = 'none';
+        fidsSearchInput.blur();
+        renderFidsList(true);
+      }
+    });
+    fidsSearchClear.addEventListener('click', () => {
+      fidsSearchInput.value = '';
+      fidsSearchQuery = '';
+      fidsSearchClear.style.display = 'none';
+      fidsSearchInput.focus();
+      renderFidsList(true);
     });
     document.getElementById('opdate-select').addEventListener('change', (e) => {
       selectedOpDate = e.target.value;
@@ -3934,9 +4133,12 @@
       renderer.render(scene, camera);
     }
 
-    // Boot Dashboard & Schedule 5-minute LIVE JSON Polling
+    // Boot Dashboard & Schedule 5-minute LIVE JSON Polling + 60s Proximity-to-Now Re-sort
     loadAndSyncData(true);
     setInterval(() => loadAndSyncData(false), 5 * 60 * 1000);
+    setInterval(() => {
+      if (currentMode === 'LIVE' || currentMode === 'REPLAY') renderFidsList(false);
+    }, 30 * 1000);
     requestAnimationFrame(animate);
   </script>
 </body>

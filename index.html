@@ -3372,7 +3372,12 @@
         const ts = f.event_ts || f.sched_ts || 0;
         return ts <= refTs ? 'COMPLETED' : 'UPCOMING';
       }
-      if (f.status_type === 'DEPARTED' || f.status_type === 'LANDED') {
+      const raw = f.status_raw || '';
+      if (f.direction === 'DEP') {
+        return f.status_type === 'DEPARTED' && !/預計/i.test(raw) ? 'COMPLETED' : 'UPCOMING';
+      }
+      // ARR: "已啟航 預計到達 HH:MM" means airborne from origin, NOT landed at MFM yet
+      if (f.status_type === 'LANDED' && !/預計/i.test(raw)) {
         return 'COMPLETED';
       }
       return 'UPCOMING';
@@ -3491,7 +3496,9 @@
         const dirArrow = f.direction === 'DEP' ? '🛫' : '🛬';
         const assignedGate = liveGateMap.get(f.key);
         const gateLabel = assignedGate ? `G${assignedGate}` : (f.gate ? `G${f.gate}` : '-');
-        const stText = f.status_raw || f.status_type;
+        const rawSt = f.status_raw || f.status_type;
+        const stText = f.direction === 'ARR' ? rawSt.replace(/^已啟航\s*/, '') : rawSt;
+        const stClass = (f.direction === 'ARR' && f.status_type === 'DEPARTED') ? 'ESTIMATED' : f.status_type;
         const ts = f.event_ts || f.sched_ts || refTs;
         const isNearNow = f.status_type !== 'CANCELLED' && Math.abs(ts - refTs) <= 30 * 60_000;
         const nearDot = isNearNow ? '<span class="fids-near-badge" title="接近現在時間 (±30分鐘內)"></span>' : '';
@@ -3501,7 +3508,7 @@
           <span class="fids-fno">${dirArrow}${f.flight_no}</span>
           <span class="fids-city" title="${f.airline_name} · ${f.city}">${f.city}</span>
           <span class="fids-gate">${gateLabel}</span>
-          <span class="fids-status st-${f.status_type}">${stText}</span>
+          <span class="fids-status st-${stClass}" title="${rawSt}">${stText}</span>
         `;
 
         row.addEventListener('click', () => {

@@ -279,15 +279,16 @@ function classifyStatus(remarkCell, direction, schedTs, flightDate) {
   let statusType = 'SCHEDULED';
   if (cls.includes('red-flight') || /取消|cancel/i.test(rawText)) {
     statusType = 'CANCELLED';
-  } else if (/已啟航|起飛|departed|airborne/i.test(rawText)) {
+  } else if (direction === 'DEP' && /已啟航|已起飛|departed|airborne/i.test(rawText)) {
     statusType = 'DEPARTED';
-  } else if (/著陸|到達|抵達|landed|arrived/i.test(rawText)) {
+  } else if (direction === 'ARR' && /著陸|landed|arrived/i.test(rawText) && !/預計|estimated/i.test(rawText)) {
     statusType = 'LANDED';
-  } else if (/最後召集|登機|閘口|boarding|final call|gate/i.test(rawText)) {
+  } else if (/停止登機|最後召集|現正登機|登機|閘口|boarding|final call|gate/i.test(rawText)) {
     statusType = 'BOARDING';
   } else if (/延誤|更改|delayed/i.test(rawText)) {
     statusType = 'DELAYED';
-  } else if (/預計|estimated/i.test(rawText)) {
+  } else if (/預計|已啟航|estimated/i.test(rawText)) {
+    // Note: ARR flight saying "已啟航 預計到達 21:49" means airborne en-route to Macau (not yet landed)
     statusType = actualTs && schedTs && actualTs - schedTs >= 20 * 60 * 1000 ? 'DELAYED' : 'ESTIMATED';
   } else if (actualTs && schedTs && actualTs - schedTs >= 20 * 60 * 1000) {
     statusType = 'DELAYED';

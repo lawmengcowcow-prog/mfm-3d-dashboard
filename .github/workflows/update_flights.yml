@@ -55,6 +55,8 @@ jobs:
             --out /tmp/mfm_data/today_flights.json
 
       - name: Publish single-commit orphan snapshot to data branch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           test -s /tmp/mfm_data/today_flights.json
           REPO_URL="https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"

@@ -1,0 +1,5 @@
+# Local test output (published to isolated 'data' orphan branch in CI)
+today_flights.json
+tmp/
+.DS_Store
+Thumbs.db

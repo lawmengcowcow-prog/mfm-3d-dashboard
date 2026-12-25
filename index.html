@@ -1,0 +1,3943 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MFM 澳門國際機場 3D 即時營運儀表板 v3</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --bg-panel: rgba(255, 255, 255, 0.84);
+      --bg-panel-strong: rgba(255, 255, 255, 0.94);
+      --bg-chip: rgba(241, 245, 249, 0.92);
+      --text-main: #0f172a;
+      --text-sub: #475569;
+      --text-muted: #64748b;
+      --border: rgba(148, 163, 184, 0.35);
+      --accent: #0284c7;
+      --accent-glow: rgba(2, 132, 199, 0.22);
+      --live: #10b981;
+      --replay: #f59e0b;
+      --sim: #8b5cf6;
+      --danger: #ef4444;
+      --shadow: 0 10px 28px -6px rgba(15, 23, 42, 0.14);
+    }
+
+    body.theme-night {
+      --bg-panel: rgba(15, 23, 42, 0.78);
+      --bg-panel-strong: rgba(15, 23, 42, 0.92);
+      --bg-chip: rgba(30, 41, 59, 0.88);
+      --text-main: #f1f5f9;
+      --text-sub: #cbd5e1;
+      --text-muted: #94a3b8;
+      --border: rgba(148, 163, 184, 0.22);
+      --accent: #38bdf8;
+      --accent-glow: rgba(56, 189, 248, 0.25);
+      --shadow: 0 12px 32px -6px rgba(0, 0, 0, 0.55);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      font-family: "Inter", "Noto Sans TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+      color: var(--text-main);
+      background: #dbeafe;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    body.theme-night { background: #060b16; }
+
+    #canvas-container {
+      position: fixed; inset: 0; z-index: 1;
+    }
+
+    .glass {
+      background: var(--bg-panel);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      border-radius: 14px;
+      transition: background 0.25s ease, border-color 0.25s ease, color 0.25s ease;
+    }
+
+    /* Top Header Bar */
+    #top-bar {
+      position: fixed; top: 12px; left: 12px; right: 12px; z-index: 20;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 10px 16px; flex-wrap: wrap;
+    }
+
+    .brand-group { display: flex; align-items: center; gap: 12px; }
+    .airport-badge {
+      background: linear-gradient(135deg, #0369a1, #0ea5e9);
+      color: #fff; font-weight: 800; font-size: 15px; letter-spacing: 1px;
+      padding: 6px 11px; border-radius: 9px;
+      box-shadow: 0 4px 12px rgba(2, 132, 199, 0.35);
+    }
+    .brand-title h1 { font-size: 15px; font-weight: 700; line-height: 1.25; }
+    .brand-title p { font-size: 11px; color: var(--text-muted); margin-top: 1px; }
+
+    .telemetry-strip {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    }
+    .stat-pill {
+      background: var(--bg-chip);
+      border: 1px solid var(--border);
+      padding: 5px 10px; border-radius: 9px;
+      font-size: 12px; display: flex; align-items: center; gap: 6px;
+      white-space: nowrap;
+    }
+    .stat-pill strong { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+    .mode-Badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-weight: 700; font-size: 11px; padding: 4px 9px; border-radius: 999px;
+      letter-spacing: 0.5px; color: #fff;
+    }
+    .mode-LIVE { background: var(--live); }
+    .mode-REPLAY { background: var(--replay); color: #1e293b; }
+    .mode-SIM { background: var(--sim); }
+
+    .pulse-dot {
+      width: 7px; height: 7px; border-radius: 50%; background: currentColor;
+      animation: pulse 1.6s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(0.8); }
+    }
+
+    .controls-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .btn-seg {
+      display: inline-flex; background: var(--bg-chip);
+      border: 1px solid var(--border); border-radius: 9px; padding: 2px; gap: 2px;
+    }
+    button.ui-btn {
+      border: none; background: transparent; color: var(--text-sub);
+      font-size: 11.5px; font-weight: 600; padding: 5px 9px; border-radius: 7px;
+      cursor: pointer; transition: all 0.16s ease; white-space: nowrap;
+      font-family: inherit;
+    }
+    button.ui-btn:hover { color: var(--text-main); background: rgba(148, 163, 184, 0.16); }
+    button.ui-btn.active {
+      background: var(--accent); color: #fff;
+      box-shadow: 0 2px 8px var(--accent-glow);
+    }
+    button.action-chip {
+      border: 1px solid var(--border); background: var(--bg-chip);
+      color: var(--text-main); font-size: 11.5px; font-weight: 600;
+      padding: 5px 10px; border-radius: 9px; cursor: pointer;
+      transition: all 0.16s ease; display: inline-flex; align-items: center; gap: 5px;
+    }
+    button.action-chip:hover { border-color: var(--accent); }
+    button.action-chip.warn-active {
+      background: var(--danger); color: #fff; border-color: var(--danger);
+    }
+
+    /* Alert Banner (NOTAM / Typhoon / Fallback) */
+    #alert-banner {
+      position: fixed; top: 74px; left: 50%; transform: translateX(-50%);
+      z-index: 25; display: none; align-items: center; gap: 10px;
+      padding: 8px 18px; border-radius: 999px;
+      font-size: 12.5px; font-weight: 700; letter-spacing: 0.4px;
+      background: rgba(220, 38, 38, 0.94); color: #fff;
+      box-shadow: 0 8px 24px rgba(220, 38, 38, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+    }
+    #alert-banner.show { display: inline-flex; }
+
+    /* Right FIDS Flight Board */
+    #fids-panel {
+      position: fixed; top: 76px; right: 12px; width: 372px; max-height: calc(100vh - 180px);
+      z-index: 18; display: flex; flex-direction: column; overflow: hidden;
+      transition: transform 0.25s ease, opacity 0.25s ease;
+    }
+    #fids-panel.collapsed {
+      max-height: 44px;
+    }
+    .panel-header {
+      padding: 10px 14px; display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid var(--border); cursor: pointer;
+    }
+    .panel-header h2 { font-size: 12.5px; font-weight: 700; display: flex; align-items: center; gap: 7px; }
+    .fids-tabs {
+      display: flex; gap: 4px; padding: 7px 10px; border-bottom: 1px solid var(--border);
+      align-items: center; justify-content: space-between;
+    }
+    .fids-list {
+      overflow-y: auto; flex: 1; padding: 6px; display: flex; flex-direction: column; gap: 4px;
+    }
+    .fids-list::-webkit-scrollbar { width: 5px; }
+    .fids-list::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.4); border-radius: 4px; }
+
+    .fids-row {
+      display: grid; grid-template-columns: 44px 68px 1fr 34px 96px;
+      align-items: center; gap: 5px; padding: 6px 8px;
+      border-radius: 8px; font-size: 11.5px; cursor: pointer;
+      background: var(--bg-chip); border: 1px solid transparent;
+      transition: all 0.14s ease;
+    }
+    .fids-row:hover { border-color: var(--accent); }
+    .fids-row.active-3d {
+      border-color: var(--live);
+      box-shadow: inset 3px 0 0 var(--live);
+    }
+    .fids-row.selected {
+      background: var(--accent-glow); border-color: var(--accent);
+    }
+    .fids-row.cancelled { opacity: 0.78; }
+    .fids-time { font-weight: 700; font-variant-numeric: tabular-nums; }
+    .fids-fno { font-weight: 700; color: var(--accent); display: flex; align-items: center; gap: 4px; }
+    .fids-city { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-sub); }
+    .fids-gate { text-align: center; font-weight: 600; font-size: 10.5px; color: var(--text-muted); }
+    .fids-status {
+      text-align: right; font-weight: 700; font-size: 10.5px;
+      padding: 2px 6px; border-radius: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .st-DEPARTED, .st-LANDED { color: #059669; background: rgba(16, 185, 129, 0.15); }
+    .st-BOARDING { color: #0284c7; background: rgba(2, 132, 199, 0.16); }
+    .st-DELAYED { color: #d97706; background: rgba(245, 158, 11, 0.18); }
+    .st-CANCELLED { color: #dc2626; background: rgba(239, 68, 68, 0.16); text-decoration: line-through; }
+    .st-SCHEDULED, .st-ESTIMATED { color: var(--text-sub); background: rgba(148, 163, 184, 0.15); }
+    body.theme-night .st-DEPARTED, body.theme-night .st-LANDED { color: #34d399; background: rgba(16, 185, 129, 0.22); }
+    body.theme-night .st-BOARDING { color: #38bdf8; background: rgba(56, 189, 248, 0.22); }
+    body.theme-night .st-DELAYED { color: #fbbf24; background: rgba(245, 158, 11, 0.24); }
+    body.theme-night .st-CANCELLED { color: #fca5a5; background: rgba(239, 68, 68, 0.28); }
+
+    /* Bottom-Left 2D Radar & Runway Status */
+    #radar-card {
+      position: fixed; left: 12px; bottom: 12px; width: 215px; z-index: 18;
+      padding: 10px; display: flex; flex-direction: column; gap: 7px;
+    }
+    .radar-head {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 11px; font-weight: 700; color: var(--text-sub);
+    }
+    #radar-canvas {
+      width: 193px; height: 150px; border-radius: 10px;
+      background: #0b1526; border: 1px solid rgba(56, 189, 248, 0.25);
+      display: block;
+    }
+    .atc-locks {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 4px; font-size: 10.5px;
+    }
+    .lock-item {
+      background: var(--bg-chip); padding: 4px 7px; border-radius: 6px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .lock-ok { color: #10b981; font-weight: 700; }
+    .lock-busy { color: #f59e0b; font-weight: 700; }
+    .lock-clsd { color: #ef4444; font-weight: 700; }
+
+    /* Selected Aircraft Telemetry Card */
+    #selected-card {
+      position: fixed; left: 238px; bottom: 12px; width: 290px; z-index: 19;
+      padding: 12px 14px; display: none; flex-direction: column; gap: 8px;
+    }
+    #selected-card.show { display: flex; }
+    .sel-top { display: flex; justify-content: space-between; align-items: flex-start; }
+    .sel-callsign { font-size: 17px; font-weight: 800; color: var(--accent); }
+    .sel-airline { font-size: 11.5px; color: var(--text-sub); }
+    .sel-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 11.5px;
+    }
+    .sel-cell { background: var(--bg-chip); padding: 5px 8px; border-radius: 7px; }
+    .sel-cell span { display: block; font-size: 10px; color: var(--text-muted); }
+    .sel-cell strong { font-weight: 700; }
+
+    /* Bottom Center Replay Timeline Bar */
+    #replay-bar {
+      position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
+      width: min(620px, calc(100vw - 480px)); min-width: 320px;
+      z-index: 20; padding: 10px 16px; display: none; flex-direction: column; gap: 7px;
+    }
+    #replay-bar.show { display: flex; }
+    .replay-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+    .replay-clock {
+      font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums;
+      color: var(--replay); display: flex; align-items: center; gap: 7px;
+    }
+    body:not(.theme-night) .replay-clock { color: #b45309; }
+    #replay-slider {
+      width: 100%; accent-color: var(--replay); cursor: pointer; height: 6px;
+    }
+    .replay-ticks {
+      display: flex; justify-content: space-between; font-size: 10px; color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    select.ui-select {
+      background: var(--bg-chip); color: var(--text-main);
+      border: 1px solid var(--border); border-radius: 7px;
+      padding: 4px 8px; font-size: 11px; font-weight: 600; outline: none;
+      white-space: nowrap; min-width: 132px; cursor: pointer;
+    }
+
+    /* Easter Egg Quick Bar */
+    #egg-bar {
+      position: fixed; left: 12px; top: 76px; z-index: 18;
+      padding: 7px 10px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .egg-title { font-size: 10px; font-weight: 700; color: var(--text-muted); letter-spacing: 0.5px; }
+    .egg-btns { display: flex; gap: 5px; flex-wrap: wrap; }
+
+    @media (max-width: 1024px) {
+      #fids-panel { width: 290px; }
+      #replay-bar { width: calc(100vw - 250px); left: auto; right: 12px; transform: none; bottom: 12px; }
+      #selected-card { left: 12px; bottom: 230px; }
+    }
+    @media (max-width: 720px) {
+      #fids-panel { display: none; }
+      #egg-bar { display: none; }
+      #replay-bar { left: 12px; right: 12px; width: auto; bottom: 12px; }
+      #radar-card { display: none; }
+      #selected-card { left: 12px; right: 12px; width: auto; bottom: 110px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Top Operational Header -->
+  <header id="top-bar" class="glass">
+    <div class="brand-group">
+      <div class="airport-badge">MFM / VMMC</div>
+      <div class="brand-title">
+        <h1>澳門國際機場 3D 即時營運儀表板 <span style="font-size:11px;font-weight:600;color:var(--accent)">v3</span></h1>
+        <p id="sub-source-info">RWY 16/34 人工島雙橋單向分流 · 事件驅動 ATC 引擎</p>
+      </div>
+    </div>
+
+    <div class="telemetry-strip">
+      <span id="mode-badge" class="mode-Badge mode-LIVE">
+        <span class="pulse-dot"></span>
+        <span id="mode-badge-text">LIVE 準即時</span>
+      </span>
+      <div class="stat-pill" title="澳門標準時間 (Asia/Macau UTC+8)">
+        <span>🇲🇴 澳門時間</span>
+        <strong id="macau-clock">--:--:--</strong>
+      </div>
+      <div class="stat-pill" title="官網即時氣象資訊">
+        <span id="weather-cond">⛅ 局部多雲</span>
+        <strong id="weather-temp">--°C</strong>
+        <span id="weather-hum" style="color:var(--text-muted)">--%</span>
+      </div>
+      <div class="stat-pill" title="場上動態航機 / 營運日總航班">
+        <span>✈️ 場上</span>
+        <strong id="active-ac-count">0</strong>
+        <span style="color:var(--text-muted)">/ <span id="total-flight-count">0</span> 班</span>
+      </div>
+    </div>
+
+    <div class="controls-group">
+      <div class="btn-seg" title="時間營運模式（切換自動觸發 ATC.hardReset）">
+        <button class="ui-btn active" data-mode="AUTO" id="btn-mode-auto">自動</button>
+        <button class="ui-btn" data-mode="LIVE" id="btn-mode-live">LIVE</button>
+        <button class="ui-btn" data-mode="REPLAY" id="btn-mode-replay">REPLAY</button>
+        <button class="ui-btn" data-mode="SIM" id="btn-mode-sim">SIM</button>
+      </div>
+      <div class="btn-seg" title="日間 / 夜景視覺主題">
+        <button class="ui-btn active" id="btn-theme-day">☀️ 日間</button>
+        <button class="ui-btn" id="btn-theme-night">🌙 夜景</button>
+        <button class="ui-btn" id="btn-theme-auto" title="澳門深夜 19:00-06:00 自動切換深色">自動夜色</button>
+      </div>
+      <button class="action-chip" id="btn-cam-reset" title="重置俯瞰全景視角">🎥 全景</button>
+    </div>
+  </header>
+
+  <!-- Alert Banner -->
+  <div id="alert-banner">
+    <span id="alert-text">NOTAM: RWY 16/34 CLSD FOR INSPECTION</span>
+  </div>
+
+  <!-- Left Special Events / Easter Eggs Quick Trigger -->
+  <aside id="egg-bar" class="glass">
+    <div class="egg-title">互動演練 & 彩蛋快捷鍵</div>
+    <div class="egg-btns">
+      <button class="action-chip" id="egg-typhoon" title="連點塔台 3 次亦可觸發">🌀 8號風球重飛</button>
+      <button class="action-chip" id="egg-fireworks" title="快捷鍵 F">🎆 煙花 (F)</button>
+      <button class="action-chip" id="egg-supersonic" title="快捷鍵 U">⚡ 超音速通場 (U)</button>
+      <button class="action-chip" id="egg-notam" title="快捷鍵 C">🚧 跑道關閉 (C)</button>
+    </div>
+  </aside>
+
+  <!-- Right FIDS Flight Information Display -->
+  <aside id="fids-panel" class="glass">
+    <div class="panel-header" id="fids-toggle">
+      <h2>📋 航班即時動態板 (FIDS) <span id="fids-opdate-label" style="font-weight:500;color:var(--text-muted);font-size:11px"></span></h2>
+      <span id="fids-chevron" style="font-size:11px;color:var(--text-muted)">收合 ▲</span>
+    </div>
+    <div class="fids-tabs">
+      <div class="btn-seg">
+        <button class="ui-btn active" data-fids="ALL">全部</button>
+        <button class="ui-btn" data-fids="DEP">離澳 DEP</button>
+        <button class="ui-btn" data-fids="ARR">抵澳 ARR</button>
+      </div>
+      <select id="opdate-select" class="ui-select" title="切換營運日分桶"></select>
+    </div>
+    <div class="fids-list" id="fids-list"></div>
+  </aside>
+
+  <!-- Bottom-Left 2D ATC Radar & Locks -->
+  <section id="radar-card" class="glass">
+    <div class="radar-head">
+      <span>📡 MFM 塔台平面雷達</span>
+      <span id="rwy-active-tag" style="color:var(--accent)">RWY 34</span>
+    </div>
+    <canvas id="radar-canvas" width="386" height="300"></canvas>
+    <div class="atc-locks">
+      <div class="lock-item"><span>跑道鎖</span><span id="lock-rwy" class="lock-ok">CLEAR</span></div>
+      <div class="lock-item"><span>機位佔用</span><span id="lock-gates" style="font-weight:700">0 / 16</span></div>
+      <div class="lock-item"><span>北橋(進)</span><span id="lock-nbridge" class="lock-ok">0 機</span></div>
+      <div class="lock-item"><span>南橋(離)</span><span id="lock-sbridge" class="lock-ok">0 機</span></div>
+    </div>
+  </section>
+
+  <!-- Selected Aircraft Card -->
+  <section id="selected-card" class="glass">
+    <div class="sel-top">
+      <div>
+        <div class="sel-callsign" id="sel-fno">NX826</div>
+        <div class="sel-airline" id="sel-airline">澳門航空 · 往 台北</div>
+      </div>
+      <div style="display:flex;gap:5px;">
+        <button class="action-chip" id="btn-follow-ac" style="padding:3px 8px;font-size:11px">🎯 跟隨</button>
+        <button class="action-chip" id="btn-close-sel" style="padding:3px 7px;font-size:11px">✕</button>
+      </div>
+    </div>
+    <div class="sel-grid">
+      <div class="sel-cell"><span>ATC 階段</span><strong id="sel-phase">TAXI_OUT</strong></div>
+      <div class="sel-cell"><span>分配機位</span><strong id="sel-gate">Gate 2 (空橋)</strong></div>
+      <div class="sel-cell"><span>排定 / 實際</span><strong id="sel-time">10:15 / 10:20</strong></div>
+      <div class="sel-cell"><span>官網狀態</span><strong id="sel-status">已啟航</strong></div>
+    </div>
+  </section>
+
+  <!-- Bottom Center Replay Timeline Bar -->
+  <section id="replay-bar" class="glass">
+    <div class="replay-top">
+      <div class="replay-clock">
+        <span>⏮ 營運日縮時回放</span>
+        <span id="replay-time-label">08:00</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <button class="action-chip" id="btn-replay-play" style="padding:4px 10px;">⏸ 暫停</button>
+        <div class="btn-seg" id="replay-speed-seg">
+          <button class="ui-btn" data-speed="1">1x</button>
+          <button class="ui-btn active" data-speed="10">10x</button>
+          <button class="ui-btn" data-speed="30">30x</button>
+        </div>
+      </div>
+    </div>
+    <input type="range" id="replay-slider" min="0" max="1200" step="1" value="120" />
+    <div class="replay-ticks">
+      <span>06:00 (開航)</span>
+      <span>10:00</span>
+      <span>14:00</span>
+      <span>18:00</span>
+      <span>22:00</span>
+      <span>02:00 (+1 休眠)</span>
+    </div>
+  </section>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================================
+    // 1. CONSTANTS, AIRLINE LIVERIES & DESTINATION AZIMUTHS
+    // =========================================================================
+    const MACAU_OFFSET_MS = 8 * 3600 * 1000;
+    const OP_DAY_SHIFT_MS = 6 * 3600 * 1000;
+
+    const AIRLINE_PALETTE = {
+      NX: { name: '澳門航空', body: 0xf8fafc, tail: 0x8b1d41, accent: 0x0d7a5f },
+      JX: { name: '星宇航空', body: 0xf4f1ea, tail: 0x2b2927, accent: 0xb5985a },
+      BR: { name: '長榮航空', body: 0xf8fafc, tail: 0x006940, accent: 0xf58220 },
+      CI: { name: '中華航空', body: 0xf8fafc, tail: 0x1e40af, accent: 0xf43f5e },
+      IT: { name: '台灣虎航', body: 0xf8fafc, tail: 0xf59e0b, accent: 0x1e293b },
+      CZ: { name: '中國南方航空', body: 0xf8fafc, tail: 0x008acb, accent: 0xd9232e },
+      MU: { name: '中國東方航空', body: 0xf8fafc, tail: 0x1d3b8b, accent: 0xd9232e },
+      FM: { name: '上海航空', body: 0xf8fafc, tail: 0xd9232e, accent: 0xfbbf24 },
+      CA: { name: '中國國際航空', body: 0xf8fafc, tail: 0xc8102e, accent: 0x1d4ed8 },
+      ZH: { name: '深圳航空', body: 0xf8fafc, tail: 0xd71920, accent: 0xfacc15 },
+      MF: { name: '廈門航空', body: 0xf8fafc, tail: 0x005bac, accent: 0x38bdf8 },
+      HU: { name: '海南航空', body: 0xfef9c3, tail: 0xd71920, accent: 0xe5a93c },
+      '9C': { name: '春秋航空', body: 0xf8fafc, tail: 0x009944, accent: 0x84cc16 },
+      TR: { name: '酷航 Scoot', body: 0xfef08a, tail: 0xeab308, accent: 0x1e293b },
+      AK: { name: '亞洲航空', body: 0xf8fafc, tail: 0xe10600, accent: 0xe10600 },
+      FD: { name: '泰國亞洲航空', body: 0xf8fafc, tail: 0xdc2626, accent: 0xef4444 },
+      Z2: { name: '菲律賓亞洲航空', body: 0xf8fafc, tail: 0xe11d48, accent: 0xfbbf24 },
+      VZ: { name: '泰越捷航空', body: 0xf8fafc, tail: 0xda251d, accent: 0xfacc15 },
+      VJ: { name: '越捷航空', body: 0xfef2f2, tail: 0xdc2626, accent: 0xfde047 },
+      '5J': { name: '宿務太平洋航空', body: 0xf8fafc, tail: 0xf59e0b, accent: 0x0284c7 },
+      KE: { name: '大韓航空', body: 0xe0f2fe, tail: 0x0284c7, accent: 0xef4444 },
+      '7C': { name: '濟州航空', body: 0xf8fafc, tail: 0xff5000, accent: 0xffedd5 },
+      SL: { name: '泰國獅子航空', body: 0xf8fafc, tail: 0xb91c1c, accent: 0x1e3a8a },
+      TW: { name: '德威航空', body: 0xf8fafc, tail: 0xd9232e, accent: 0x16a34a },
+      VU: { name: '越旅航空', body: 0xf8fafc, tail: 0x0369a1, accent: 0xfacc15 },
+    };
+
+    function getAirlineStyle(code) {
+      if (AIRLINE_PALETTE[code]) return AIRLINE_PALETTE[code];
+      let h = 0;
+      for (let i = 0; i < (code || 'XX').length; i++) h = (h * 31 + code.charCodeAt(i)) & 0xffff;
+      const color = new THREE.Color().setHSL((h % 360) / 360, 0.72, 0.45);
+      return { name: code || '航空公司', body: 0xf8fafc, tail: color.getHex(), accent: 0x38bdf8 };
+    }
+
+    // Departure heading azimuth in radians (0 = North/-Z, +PI/2 = East/+X, -PI/2 = West/-X, PI = South/+Z)
+    function getCityAzimuthRad(city = '') {
+      if (/台北|台中|高雄|桃園|東京|大阪|首爾|仁川|釜山|濟州|沖繩|福岡/.test(city)) return THREE.MathUtils.degToRad(58);
+      if (/上海|浦東|虹橋|北京|大興|南京|杭州|無錫|寧波|青島|常州|溫州|廈門|福州|泉州/.test(city)) return THREE.MathUtils.degToRad(18);
+      if (/廣州|重慶|成都|武漢|西安|貴陽|南寧|鄭州|太原|天津/.test(city)) return THREE.MathUtils.degToRad(-42);
+      if (/曼谷|廊曼|峴港|河內|胡志明|吉隆坡|新加坡|雅加達|清邁|布吉|金邊|海口|三亞/.test(city)) return THREE.MathUtils.degToRad(-138);
+      if (/馬尼拉|宿務|克拉克|帛琉/.test(city)) return THREE.MathUtils.degToRad(122);
+      return THREE.MathUtils.degToRad(40);
+    }
+
+    const SIM_TEMPLATES = [
+      { flight_no: 'NX826', airline_code: 'NX', airline_name: '澳門航空', city: '台北', gate: '2' },
+      { flight_no: 'JX202', airline_code: 'JX', airline_name: '星宇航空', city: '台北', gate: '1' },
+      { flight_no: 'BR802', airline_code: 'BR', airline_name: '長榮航空', city: '台北', gate: '3' },
+      { flight_no: 'NX002', airline_code: 'NX', airline_name: '澳門航空', city: '北京首都', gate: '5' },
+      { flight_no: 'TR905', airline_code: 'TR', airline_name: '酷航', city: '新加坡', gate: '4' },
+      { flight_no: 'CZ5014', airline_code: 'CZ', airline_name: '中國南方航空', city: '廣州', gate: '14' },
+      { flight_no: 'MU2008', airline_code: 'MU', airline_name: '中國東方航空', city: '上海浦東', gate: '8' },
+      { flight_no: 'AK187', airline_code: 'AK', airline_name: '亞洲航空', city: '吉隆坡', gate: '12' },
+      { flight_no: 'VZ3733', airline_code: 'VZ', airline_name: '泰越捷航空', city: '曼谷', gate: '10' },
+      { flight_no: 'KE170', airline_code: 'KE', airline_name: '大韓航空', city: '首爾仁川', gate: '6' },
+      { flight_no: '5J363', airline_code: '5J', airline_name: '宿務太平洋', city: '馬尼拉', gate: '16' },
+      { flight_no: '9C8876', airline_code: '9C', airline_name: '春秋航空', city: '上海虹橋', gate: '18' },
+    ];
+
+    // =========================================================================
+    // 2. MACAU TIME HELPERS
+    // =========================================================================
+    function getMacauDateParts(epochMs = Date.now()) {
+      const d = new Date(epochMs + MACAU_OFFSET_MS);
+      const iso = d.toISOString(); // YYYY-MM-DDTHH:mm:ss.sssZ representing Macau wall time
+      return {
+        dateStr: iso.slice(0, 10),
+        timeStr: iso.slice(11, 19),
+        hhmm: iso.slice(11, 16),
+        hour: Number(iso.slice(11, 13)),
+        minute: Number(iso.slice(14, 16)),
+      };
+    }
+
+    function computeOpDate(epochMs = Date.now()) {
+      return new Date(epochMs + MACAU_OFFSET_MS - OP_DAY_SHIFT_MS).toISOString().slice(0, 10);
+    }
+
+    function opDateStartEpoch(opDateStr) {
+      return Date.parse(`${opDateStr}T06:00:00+08:00`);
+    }
+
+    // =========================================================================
+    // 3. THREE.JS SCENE, CAMERA & THEME ENGINE
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    container.appendChild(renderer.domElement);
+
+    const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 1, 2200);
+    const DEFAULT_CAM_POS = new THREE.Vector3(-145, 135, 215);
+    const DEFAULT_CAM_TARGET = new THREE.Vector3(24, 2, 10);
+    camera.position.copy(DEFAULT_CAM_POS);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.copy(DEFAULT_CAM_TARGET);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.maxPolarAngle = Math.PI * 0.482;
+    controls.minDistance = 28;
+    controls.maxDistance = 620;
+
+    // Lighting
+    const hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x94a3b8, 1.15);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.72);
+    dirLight.position.set(-145, 215, 125);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(2048, 2048);
+    dirLight.shadow.camera.left = -230;
+    dirLight.shadow.camera.right = 230;
+    dirLight.shadow.camera.top = 230;
+    dirLight.shadow.camera.bottom = -230;
+    dirLight.shadow.camera.near = 20;
+    dirLight.shadow.camera.far = 580;
+    dirLight.shadow.bias = -0.0005;
+    scene.add(dirLight);
+
+    const apronGlowLight = new THREE.PointLight(0xffedd5, 0, 260, 1.25);
+    apronGlowLight.position.set(-34, 38, 0);
+    scene.add(apronGlowLight);
+
+    // Theme management (Default: Light DAY mode as requested)
+    let themePref = 'DAY'; // 'DAY' | 'NIGHT' | 'AUTO'
+    let isNightActive = false;
+    const nightEmissiveMaterials = [];
+    const nightOnlyObjects = [];
+
+    // =========================================================================
+    // 4. PROCEDURAL PBR TEXTURE SUITE & HIGH-DETAIL GEOMETRY POOLS
+    // =========================================================================
+    const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+
+    function makeProceduralTextures() {
+      // 1. Apron Concrete Slabs Texture (joints, subtle weathering & oil stains)
+      const ac = document.createElement('canvas');
+      ac.width = 512; ac.height = 512;
+      const actx = ac.getContext('2d');
+      actx.fillStyle = '#cbd5e1';
+      actx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 3200; i++) {
+        const v = 185 + Math.floor(Math.random() * 35);
+        actx.fillStyle = `rgba(${v},${v + 4},${v + 10},0.24)`;
+        actx.fillRect(Math.random() * 512, Math.random() * 512, 3, 3);
+      }
+      actx.strokeStyle = 'rgba(71, 85, 105, 0.36)';
+      actx.lineWidth = 2;
+      for (let g = 0; g <= 512; g += 64) {
+        actx.beginPath(); actx.moveTo(g, 0); actx.lineTo(g, 512); actx.stroke();
+        actx.beginPath(); actx.moveTo(0, g); actx.lineTo(512, g); actx.stroke();
+      }
+      for (let s = 0; s < 14; s++) {
+        const gx = Math.random() * 512, gy = Math.random() * 512, gr = 12 + Math.random() * 24;
+        const rad = actx.createRadialGradient(gx, gy, 1, gx, gy, gr);
+        rad.addColorStop(0, 'rgba(51, 65, 85, 0.14)');
+        rad.addColorStop(1, 'rgba(51, 65, 85, 0)');
+        actx.fillStyle = rad;
+        actx.fillRect(gx - gr, gy - gr, gr * 2, gr * 2);
+      }
+      const apronTex = new THREE.CanvasTexture(ac);
+      apronTex.wrapS = apronTex.wrapT = THREE.RepeatWrapping;
+      apronTex.repeat.set(9, 28);
+      apronTex.anisotropy = maxAniso;
+
+      // 2. Runway Asphalt with realistic Tire Rubber Skid Marks & Edge Shoulders
+      const rc = document.createElement('canvas');
+      rc.width = 256; rc.height = 1024;
+      const rctx = rc.getContext('2d');
+      rctx.fillStyle = '#293241';
+      rctx.fillRect(0, 0, 256, 1024);
+      for (let i = 0; i < 4500; i++) {
+        const g = 34 + Math.floor(Math.random() * 26);
+        rctx.fillStyle = `rgb(${g},${g + 3},${g + 8})`;
+        rctx.fillRect(Math.random() * 256, Math.random() * 1024, 2, 3);
+      }
+      // White runway side stripes
+      rctx.fillStyle = '#f1f5f9';
+      rctx.fillRect(14, 20, 5, 984);
+      rctx.fillRect(237, 20, 5, 984);
+      // Yellow shoulder chevron ticks
+      rctx.strokeStyle = '#eab308';
+      rctx.lineWidth = 2.5;
+      for (let y = 30; y < 995; y += 28) {
+        rctx.beginPath(); rctx.moveTo(2, y); rctx.lineTo(12, y + 10); rctx.stroke();
+        rctx.beginPath(); rctx.moveTo(254, y); rctx.lineTo(244, y + 10); rctx.stroke();
+      }
+      // Heavy tire rubber skid streaks concentrated around North & South touchdown zones
+      for (let s = 0; s < 220; s++) {
+        const x = 92 + (Math.random() - 0.5) * 72 + (Math.random() - 0.5) * 24;
+        const zone = s % 2 === 0 ? 150 + Math.random() * 210 : 660 + Math.random() * 210;
+        const len = 35 + Math.random() * 95;
+        rctx.strokeStyle = `rgba(10, 14, 20, ${0.14 + Math.random() * 0.22})`;
+        rctx.lineWidth = 1.2 + Math.random() * 2.2;
+        rctx.beginPath();
+        rctx.moveTo(x, zone);
+        rctx.lineTo(x, zone + len);
+        rctx.stroke();
+      }
+      const rwyTex = new THREE.CanvasTexture(rc);
+      rwyTex.anisotropy = maxAniso;
+
+      // 3. Animated Sea Wave Bump Texture
+      const sc = document.createElement('canvas');
+      sc.width = 256; sc.height = 256;
+      const sctx = sc.getContext('2d');
+      const imgData = sctx.createImageData(256, 256);
+      for (let y = 0; y < 256; y++) {
+        for (let x = 0; x < 256; x++) {
+          const u = (x / 256) * Math.PI * 2;
+          const v = (y / 256) * Math.PI * 2;
+          const wave =
+            Math.sin(u * 4 + v * 2) * 0.35 +
+            Math.cos(u * 2 - v * 5) * 0.35 +
+            Math.sin((u + v) * 8) * 0.3;
+          const val = Math.floor(128 + wave * 90);
+          const idx = (y * 256 + x) * 4;
+          imgData.data[idx] = val;
+          imgData.data[idx + 1] = val;
+          imgData.data[idx + 2] = val;
+          imgData.data[idx + 3] = 255;
+        }
+      }
+      sctx.putImageData(imgData, 0, 0);
+      const seaBump = new THREE.CanvasTexture(sc);
+      seaBump.wrapS = seaBump.wrapT = THREE.RepeatWrapping;
+      seaBump.repeat.set(55, 55);
+
+      // 4. Terminal Curtain Wall Glass & Warm Interior Emissive Map
+      const tc = document.createElement('canvas');
+      tc.width = 1024; tc.height = 256;
+      const tctx = tc.getContext('2d');
+      const grad = tctx.createLinearGradient(0, 0, 0, 256);
+      grad.addColorStop(0, '#075985');
+      grad.addColorStop(0.62, '#0284c7');
+      grad.addColorStop(0.65, '#475569');
+      grad.addColorStop(1, '#334155');
+      tctx.fillStyle = grad;
+      tctx.fillRect(0, 0, 1024, 256);
+
+      const te = document.createElement('canvas');
+      te.width = 1024; te.height = 256;
+      const tectx = te.getContext('2d');
+      tectx.fillStyle = '#000000';
+      tectx.fillRect(0, 0, 1024, 256);
+
+      // Upper departure concourse warm lit windows & mullions
+      for (let x = 8; x < 1016; x += 18) {
+        const warm = Math.random() > 0.12;
+        tctx.fillStyle = warm ? 'rgba(186, 230, 253, 0.35)' : 'rgba(12, 74, 110, 0.5)';
+        tctx.fillRect(x, 18, 13, 136);
+        if (warm) {
+          tectx.fillStyle = Math.random() > 0.3 ? '#fde68a' : '#7dd3fc';
+          tectx.fillRect(x + 1, 22, 11, 128);
+        }
+      }
+      // Horizontal floor slabs & structural spandrels
+      tctx.fillStyle = '#e2e8f0';
+      tctx.fillRect(0, 0, 1024, 14);
+      tctx.fillRect(0, 86, 1024, 7);
+      tctx.fillRect(0, 158, 1024, 14);
+      tectx.fillStyle = '#0f172a';
+      tectx.fillRect(0, 86, 1024, 7);
+      // Ground baggage handling bays
+      for (let x = 20; x < 1004; x += 48) {
+        tctx.fillStyle = '#1e293b';
+        tctx.fillRect(x, 182, 32, 68);
+        tectx.fillStyle = '#f59e0b';
+        tectx.fillRect(x + 4, 186, 24, 10);
+      }
+      const termMap = new THREE.CanvasTexture(tc);
+      const termEmissive = new THREE.CanvasTexture(te);
+      termMap.anisotropy = maxAniso;
+
+      // 5. Four Distinct Cotai Strip Resort Skyscraper Facades (eliminating plain yellow blocks!)
+      const hotelConfigs = [
+        // Venetian / Londoner Classic Warm Gold Arch Windows
+        { base: '#786143', frame: '#d6bc8b', winA: '#fef08a', winB: '#f59e0b', crown: '#fbbf24' },
+        // Morpheus / Modern Diamond Cyber Blue-Cyan Tower
+        { base: '#1e3a5f', frame: '#94a3b8', winA: '#e0f2fe', winB: '#38bdf8', crown: '#22d3ee' },
+        // Galaxy / Wynn Palace Champagne & Bronze Luxury
+        { base: '#4a3525', frame: '#eab308', winA: '#fef9c3', winB: '#fb923c', crown: '#fde047' },
+        // MGM / Studio City Tri-Tone Rose-Gold & Amber
+        { base: '#312e43', frame: '#cbd5e1', winA: '#fed7aa', winB: '#f472b6', crown: '#c084fc' },
+      ];
+      const hotelMaterials = hotelConfigs.map((cfg) => {
+        const hc = document.createElement('canvas');
+        hc.width = 256; hc.height = 512;
+        const hctx = hc.getContext('2d');
+        hctx.fillStyle = cfg.base;
+        hctx.fillRect(0, 0, 256, 512);
+
+        const he = document.createElement('canvas');
+        he.width = 256; he.height = 512;
+        const hectx = he.getContext('2d');
+        hectx.fillStyle = '#000000';
+        hectx.fillRect(0, 0, 256, 512);
+
+        // Crown neon band
+        hctx.fillStyle = cfg.crown;
+        hctx.fillRect(0, 6, 256, 14);
+        hectx.fillStyle = cfg.crown;
+        hectx.fillRect(0, 6, 256, 14);
+
+        // High-density 38-story luxury resort window grid + mid-level skybridge light band
+        for (let row = 26; row < 494; row += 10) {
+          if (row === 216 || row === 366) {
+            hctx.fillStyle = cfg.crown;
+            hctx.fillRect(0, row, 256, 5);
+            hectx.fillStyle = cfg.crown;
+            hectx.fillRect(0, row, 256, 5);
+            continue;
+          }
+          hctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
+          hctx.fillRect(0, row - 2, 256, 1.5);
+          for (let col = 10; col < 246; col += 11) {
+            const lit = Math.random() > 0.34;
+            hctx.fillStyle = lit ? cfg.winA : '#0f172a';
+            hctx.fillRect(col, row, 7, 6);
+            if (lit) {
+              hectx.fillStyle = Math.random() > 0.35 ? cfg.winA : cfg.winB;
+              hectx.fillRect(col, row, 7, 6);
+            }
+          }
+        }
+        // Vertical architectural mullions & corner pilasters
+        hctx.fillStyle = cfg.frame;
+        for (const vx of [0, 62, 126, 190, 250]) hctx.fillRect(vx, 0, 5, 512);
+
+        const map = new THREE.CanvasTexture(hc);
+        const emap = new THREE.CanvasTexture(he);
+        map.anisotropy = maxAniso;
+        const mat = new THREE.MeshStandardMaterial({
+          map,
+          emissiveMap: emap,
+          emissive: 0xffffff,
+          emissiveIntensity: 0.12,
+          roughness: 0.35,
+          metalness: 0.45,
+        });
+        nightEmissiveMaterials.push({ mat, day: 0.08, night: 1.05 });
+        return mat;
+      });
+
+      // 6. Airliner Cabin Window Strip & Door Outline Texture
+      const fc = document.createElement('canvas');
+      fc.width = 512; fc.height = 256;
+      const fctx = fc.getContext('2d');
+      fctx.fillStyle = '#ffffff';
+      fctx.fillRect(0, 0, 512, 256);
+      // Subtle metallic belly shading (wrapped around cylinder U=0 is bottom/back)
+      fctx.fillStyle = '#e2e8f0';
+      fctx.fillRect(0, 0, 110, 256);
+      fctx.fillRect(402, 0, 110, 256);
+
+      const fe = document.createElement('canvas');
+      fe.width = 512; fe.height = 256;
+      const fectx = fe.getContext('2d');
+      fectx.fillStyle = '#000000';
+      fectx.fillRect(0, 0, 512, 256);
+
+      // Left & Right side passenger windows along fuselage length (V axis)
+      for (const uCenter of [136, 376]) {
+        // Front & rear cabin doors
+        fctx.strokeStyle = '#64748b';
+        fctx.lineWidth = 2;
+        fctx.strokeRect(uCenter - 7, 22, 14, 22);
+        fctx.strokeRect(uCenter - 7, 214, 14, 22);
+        for (let y = 52; y <= 204; y += 7) {
+          if (Math.abs(y - 128) < 8) {
+            fctx.strokeRect(uCenter - 5, y - 4, 10, 12); // Overwing emergency exit
+            continue;
+          }
+          fctx.fillStyle = '#1e293b';
+          fctx.fillRect(uCenter - 3, y, 6, 4);
+          if (Math.random() > 0.15) {
+            fectx.fillStyle = '#fef08a';
+            fectx.fillRect(uCenter - 3, y, 6, 4);
+          }
+        }
+      }
+      const fuselageMap = new THREE.CanvasTexture(fc);
+      const fuselageEmissive = new THREE.CanvasTexture(fe);
+      fuselageMap.anisotropy = maxAniso;
+
+      // 7. Soft Warm Apron Floodlight Ground Pool Decal
+      const lc = document.createElement('canvas');
+      lc.width = 256; lc.height = 256;
+      const lctx = lc.getContext('2d');
+      const lgrad = lctx.createRadialGradient(128, 128, 6, 128, 128, 124);
+      lgrad.addColorStop(0, 'rgba(254, 243, 199, 0.55)');
+      lgrad.addColorStop(0.45, 'rgba(253, 230, 138, 0.22)');
+      lgrad.addColorStop(1, 'rgba(253, 230, 138, 0)');
+      lctx.fillStyle = lgrad;
+      lctx.fillRect(0, 0, 256, 256);
+      const lightPoolTex = new THREE.CanvasTexture(lc);
+
+      return { apronTex, rwyTex, seaBump, termMap, termEmissive, hotelMaterials, fuselageMap, fuselageEmissive, lightPoolTex };
+    }
+
+    const TEX = makeProceduralTextures();
+
+    // Build Swept-Wing, Blended-Winglet, Swept-Tail & Lathe Nose/Tail Geometries
+    function buildAirlinerGeometries() {
+      // Smooth rounded radome nose cone via LatheGeometry
+      const nosePts = [];
+      for (let i = 0; i <= 12; i++) {
+        const t = i / 12; // 0 = tip, 1 = base
+        const r = Math.pow(Math.sin(t * Math.PI * 0.5), 0.72) * 0.82;
+        nosePts.push(new THREE.Vector2(r, (1 - t) * 2.35));
+      }
+      const noseGeo = new THREE.LatheGeometry(nosePts, 20);
+      noseGeo.rotateX(Math.PI / 2);
+
+      // Fuselage main barrel
+      const fuselageGeo = new THREE.CylinderGeometry(0.82, 0.82, 8.4, 22);
+      fuselageGeo.rotateX(Math.PI / 2);
+
+      // Upswept tapered tail cone (APU exhaust tip)
+      const tailPts = [];
+      for (let i = 0; i <= 10; i++) {
+        const t = i / 10;
+        const r = 0.82 * (1 - Math.pow(t, 1.25) * 0.9);
+        tailPts.push(new THREE.Vector2(r, -t * 2.85));
+      }
+      const tailConeGeo = new THREE.LatheGeometry(tailPts, 18);
+      tailConeGeo.rotateX(Math.PI / 2);
+      // Slight upward sweep on tail cone vertices
+      const tcPos = tailConeGeo.attributes.position;
+      for (let i = 0; i < tcPos.count; i++) {
+        const z = tcPos.getZ(i);
+        if (z < 0) tcPos.setY(i, tcPos.getY(i) + Math.pow(-z / 2.85, 1.7) * 0.36);
+      }
+      tcPos.needsUpdate = true;
+      tailConeGeo.computeVertexNormals();
+
+      // 28-deg Swept Half-Wing (extruded thin airfoil, mirrored for Left/Right)
+      const wingShape = new THREE.Shape();
+      wingShape.moveTo(0.7, 1.45);     // Root leading edge (+Z is forward)
+      wingShape.lineTo(5.35, -1.15);   // Tip leading edge (swept back)
+      wingShape.lineTo(5.35, -1.92);   // Tip trailing edge
+      wingShape.lineTo(2.2, -0.95);    // Yehudi break
+      wingShape.lineTo(0.7, -1.05);    // Root trailing edge
+      wingShape.closePath();
+      const rightWingGeo = new THREE.ExtrudeGeometry(wingShape, {
+        depth: 0.13, bevelEnabled: true, bevelThickness: 0.035, bevelSize: 0.04, bevelSegments: 2,
+      });
+      rightWingGeo.rotateX(Math.PI / 2);
+      // Apply 3.5-deg upward dihedral
+      const rwPos = rightWingGeo.attributes.position;
+      for (let i = 0; i < rwPos.count; i++) {
+        const x = rwPos.getX(i);
+        if (x > 0.7) rwPos.setY(i, rwPos.getY(i) + (x - 0.7) * 0.065);
+      }
+      rwPos.needsUpdate = true;
+      rightWingGeo.computeVertexNormals();
+
+      // Left wing by mirroring X
+      const leftWingGeo = rightWingGeo.clone();
+      leftWingGeo.scale(-1, 1, 1);
+      leftWingGeo.computeVertexNormals();
+
+      // Cantilevered Blended Winglet
+      const wlShape = new THREE.Shape();
+      wlShape.moveTo(0, -1.15);
+      wlShape.lineTo(-0.35, -1.55);
+      wlShape.lineTo(-0.55, -2.05);
+      wlShape.lineTo(0, -1.92);
+      wlShape.closePath();
+      const wingletGeo = new THREE.ExtrudeGeometry(wlShape, { depth: 0.07, bevelEnabled: false });
+      // Rotate so shape X becomes +Y height, shape Y becomes Z chord
+      wingletGeo.rotateY(Math.PI / 2);
+      wingletGeo.rotateZ(Math.PI / 2);
+
+      // Swept Vertical Tail Fin with Dorsal Fillet
+      const vTailShape = new THREE.Shape();
+      vTailShape.moveTo(0.3, 0);        // Dorsal fin front
+      vTailShape.lineTo(-0.6, 0.32);    // Base leading edge
+      vTailShape.lineTo(-2.15, 2.55);   // Fin top leading edge
+      vTailShape.lineTo(-3.05, 2.55);   // Fin top trailing edge
+      vTailShape.lineTo(-2.55, 0);      // Base trailing edge
+      vTailShape.closePath();
+      const vTailGeo = new THREE.ExtrudeGeometry(vTailShape, {
+        depth: 0.12, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 2,
+      });
+      vTailGeo.translate(0, 0, -0.06);
+      vTailGeo.rotateY(-Math.PI / 2); // Shape X -> +Z forward, Shape Y -> +Y upward!
+
+      // Swept Horizontal Stabilizer (single symmetric piece)
+      const hStabShape = new THREE.Shape();
+      hStabShape.moveTo(0, 0.55);
+      hStabShape.lineTo(2.15, -0.45);
+      hStabShape.lineTo(2.15, -0.95);
+      hStabShape.lineTo(0, -0.55);
+      hStabShape.lineTo(-2.15, -0.95);
+      hStabShape.lineTo(-2.15, -0.45);
+      hStabShape.closePath();
+      const hStabGeo = new THREE.ExtrudeGeometry(hStabShape, { depth: 0.08, bevelEnabled: false });
+      hStabGeo.rotateX(Math.PI / 2);
+
+      // High-Bypass Turbofan Engine Cowl, Inlet Lip & Fan Disc
+      const engCowlGeo = new THREE.CylinderGeometry(0.44, 0.38, 1.65, 18, 1, true);
+      engCowlGeo.rotateX(Math.PI / 2);
+      const engInletLipGeo = new THREE.TorusGeometry(0.42, 0.045, 10, 18);
+      const engFanGeo = new THREE.CircleGeometry(0.41, 16);
+      const engSpinnerGeo = new THREE.ConeGeometry(0.13, 0.34, 12);
+      engSpinnerGeo.rotateX(Math.PI / 2);
+      const flapCanoeGeo = new THREE.ConeGeometry(0.08, 0.85, 8);
+      flapCanoeGeo.rotateX(-Math.PI / 2);
+
+      // Landing gear wheel & strut
+      const wheelGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.13, 12);
+      wheelGeo.rotateZ(Math.PI / 2);
+      const strutGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.85, 8);
+
+      return {
+        noseGeo, fuselageGeo, tailConeGeo, rightWingGeo, leftWingGeo, wingletGeo,
+        vTailGeo, hStabGeo, engCowlGeo, engInletLipGeo, engFanGeo, engSpinnerGeo,
+        flapCanoeGeo, wheelGeo, strutGeo,
+      };
+    }
+
+    const AC_GEO = buildAirlinerGeometries();
+
+    const GEO_POOL = {
+      navDot: new THREE.SphereGeometry(0.16, 8, 8),
+      busBody: new THREE.BoxGeometry(1.55, 0.98, 3.6),
+      busWindow: new THREE.BoxGeometry(1.59, 0.44, 3.05),
+      busWheel: new THREE.CylinderGeometry(0.22, 0.22, 0.18, 12),
+    };
+    GEO_POOL.busWheel.rotateZ(Math.PI / 2);
+
+    const MAT_POOL = {
+      darkMetal: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.68 }),
+      chromeMetal: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.18, metalness: 0.88 }),
+      tireRubber: new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9, metalness: 0.05 }),
+      fanDark: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.75 }),
+      cockpit: new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.1, metalness: 0.9 }),
+      navRed: new THREE.MeshBasicMaterial({ color: 0xff2a2a }),
+      navGreen: new THREE.MeshBasicMaterial({ color: 0x10ff60 }),
+      strobeWhite: new THREE.MeshBasicMaterial({ color: 0xffffff }),
+      headlightCone: new THREE.MeshBasicMaterial({
+        color: 0xfef9c3, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide,
+      }),
+      busYellow: new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.35, metalness: 0.2 }),
+      busWhite: new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3, metalness: 0.15 }),
+      busCyan: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15, metalness: 0.85 }),
+      fireRed: new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.3, metalness: 0.25 }),
+    };
+
+    const liveryMatCache = new Map();
+    function getLiveryMaterials(code) {
+      if (liveryMatCache.has(code)) return liveryMatCache.get(code);
+      const st = getAirlineStyle(code);
+      const fuselageMat = new THREE.MeshStandardMaterial({
+        color: st.body,
+        map: TEX.fuselageMap,
+        emissiveMap: TEX.fuselageEmissive,
+        emissive: 0xffffff,
+        emissiveIntensity: isNightActive ? 0.85 : 0.05,
+        roughness: 0.26,
+        metalness: 0.18,
+      });
+      nightEmissiveMaterials.push({ mat: fuselageMat, day: 0.05, night: 0.9 });
+      const mats = {
+        fuselage: fuselageMat,
+        plainBody: new THREE.MeshStandardMaterial({ color: st.body, roughness: 0.26, metalness: 0.18 }),
+        wing: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.32, metalness: 0.28, side: THREE.DoubleSide }),
+        tail: new THREE.MeshStandardMaterial({ color: st.tail, roughness: 0.32, metalness: 0.22, side: THREE.DoubleSide }),
+        accent: new THREE.MeshStandardMaterial({ color: st.accent, roughness: 0.3, metalness: 0.28 }),
+      };
+      liveryMatCache.set(code, mats);
+      return mats;
+    }
+
+    // =========================================================================
+    // 5. MFM AIRPORT ARCHITECTURAL DIORAMA WORLD CONSTRUCTION
+    // =========================================================================
+    const worldGroup = new THREE.Group();
+    scene.add(worldGroup);
+
+    // Animated Ocean Surface with Wave Bump Map
+    const seaGeo = new THREE.PlaneGeometry(2600, 2600, 32, 32);
+    seaGeo.rotateX(-Math.PI / 2);
+    const seaMat = new THREE.MeshStandardMaterial({
+      color: 0x1d7ea8,
+      bumpMap: TEX.seaBump,
+      bumpScale: 0.35,
+      roughness: 0.24,
+      metalness: 0.42,
+    });
+    const seaMesh = new THREE.Mesh(seaGeo, seaMat);
+    seaMesh.receiveShadow = true;
+    worldGroup.add(seaMesh);
+
+    const concreteMat = new THREE.MeshStandardMaterial({
+      map: TEX.apronTex,
+      bumpMap: TEX.apronTex,
+      bumpScale: 0.04,
+      roughness: 0.82,
+      metalness: 0.05,
+    });
+    const taxiConcreteMat = new THREE.MeshStandardMaterial({ color: 0xbfc9d6, roughness: 0.82 });
+    const rwyAsphaltMat = new THREE.MeshStandardMaterial({
+      map: TEX.rwyTex,
+      bumpMap: TEX.rwyTex,
+      bumpScale: 0.05,
+      roughness: 0.84,
+    });
+    const seawallMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.92 });
+    const riprapMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.96 });
+    const grassMat = new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.92 });
+    const yellowLineMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+    const redLineMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+    const whiteMarkMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+
+    // Helper: Island Reclamation Base with Sloped Rock Seawall (Riprap) & White Foam Rim
+    function buildReclaimedIsland(cx, cz, w, d) {
+      const grp = new THREE.Group();
+      const foam = new THREE.Mesh(
+        new THREE.PlaneGeometry(w + 5.5, d + 5.5),
+        new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.32 })
+      );
+      foam.rotation.x = -Math.PI / 2;
+      foam.position.set(cx, 0.06, cz);
+      grp.add(foam);
+
+      const slopeBase = new THREE.Mesh(new THREE.BoxGeometry(w + 3.2, 0.65, d + 3.2), riprapMat);
+      slopeBase.position.set(cx, 0.32, cz);
+      slopeBase.receiveShadow = true;
+      grp.add(slopeBase);
+
+      const topDeck = new THREE.Mesh(new THREE.BoxGeometry(w, 0.8, d), seawallMat);
+      topDeck.position.set(cx, 0.9, cz);
+      topDeck.receiveShadow = true;
+      grp.add(topDeck);
+
+      worldGroup.add(grp);
+    }
+
+    // --- 5.1 East Artificial Runway Island (RWY 16/34 at X = 95) ---
+    const RWY_X = 95;
+    const RWY_TAXI_X = 82.5;
+    const N_BRIDGE_Z = -95;
+    const S_BRIDGE_Z = 115;
+
+    buildReclaimedIsland(89, 0, 34, 374);
+
+    const rwyGrass = new THREE.Mesh(new THREE.BoxGeometry(31.4, 0.12, 368), grassMat);
+    rwyGrass.position.set(89, 1.32, 0);
+    rwyGrass.receiveShadow = true;
+    worldGroup.add(rwyGrass);
+
+    // Textured Runway Pavement with Tire Skid Marks & Shoulders (Z: -168 to +168)
+    const rwyPavement = new THREE.Mesh(new THREE.BoxGeometry(13.6, 0.16, 336), rwyAsphaltMat);
+    rwyPavement.position.set(RWY_X, 1.36, 0);
+    rwyPavement.receiveShadow = true;
+    worldGroup.add(rwyPavement);
+
+    // Parallel island taxiway & angled high-speed rapid exits
+    const rwyParallelTaxi = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.15, 258), taxiConcreteMat);
+    rwyParallelTaxi.position.set(RWY_TAXI_X, 1.345, 10);
+    rwyParallelTaxi.receiveShadow = true;
+    worldGroup.add(rwyParallelTaxi);
+
+    for (const exitZ of [N_BRIDGE_Z, -38, 42, S_BRIDGE_Z, 142]) {
+      const conn = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.155, 6.4), taxiConcreteMat);
+      conn.position.set((RWY_X + RWY_TAXI_X) / 2, 1.35, exitZ);
+      conn.receiveShadow = true;
+      worldGroup.add(conn);
+
+      // Hold-short red/yellow Runway Holding Position signage box
+      const signBox = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.7, 2.2), MAT_POOL.fireRed);
+      signBox.position.set(RWY_X - 8.2, 1.75, exitZ + 4.4);
+      worldGroup.add(signBox);
+    }
+
+    // Runway centerline dashes, threshold piano keys & aiming point blocks
+    for (let z = -146; z <= 146; z += 11) {
+      const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 5.6), whiteMarkMat);
+      dash.rotation.x = -Math.PI / 2;
+      dash.position.set(RWY_X, 1.455, z);
+      worldGroup.add(dash);
+    }
+    for (const endSign of [-1, 1]) {
+      for (let k = -4.8; k <= 4.8; k += 1.2) {
+        const bar = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 8.2), whiteMarkMat);
+        bar.rotation.x = -Math.PI / 2;
+        bar.position.set(RWY_X + k, 1.455, endSign * 158);
+        worldGroup.add(bar);
+      }
+      for (const side of [-3.3, 3.3]) {
+        const td = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 11), whiteMarkMat);
+        td.rotation.x = -Math.PI / 2;
+        td.position.set(RWY_X + side, 1.455, endSign * 128);
+        worldGroup.add(td);
+      }
+      for (const dist of [112, 98, 84]) {
+        for (const side of [-2.5, 2.5]) {
+          const tz = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 5.2), whiteMarkMat);
+          tz.rotation.x = -Math.PI / 2;
+          tz.position.set(RWY_X + side, 1.455, endSign * dist);
+          worldGroup.add(tz);
+        }
+      }
+    }
+
+    function createTextDecal(text, bgColor, fgColor, w = 8, h = 5) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 128;
+      const ctx = c.getContext('2d');
+      if (bgColor) {
+        ctx.fillStyle = bgColor;
+        ctx.roundRect(4, 4, 248, 120, 14);
+        ctx.fill();
+        ctx.strokeStyle = fgColor;
+        ctx.lineWidth = 5;
+        ctx.stroke();
+      }
+      ctx.fillStyle = fgColor;
+      ctx.font = 'bold 72px Inter, "Noto Sans TC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 128, 66);
+      const tex = new THREE.CanvasTexture(c);
+      tex.anisotropy = maxAniso;
+      const mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, h),
+        new THREE.MeshBasicMaterial({ map: tex, transparent: true })
+      );
+      mesh.rotation.x = -Math.PI / 2;
+      return mesh;
+    }
+    const decal34 = createTextDecal('34', null, '#f8fafc', 7.8, 5.2);
+    decal34.position.set(RWY_X, 1.46, 147);
+    worldGroup.add(decal34);
+
+    const decal16 = createTextDecal('16', null, '#f8fafc', 7.8, 5.2);
+    decal16.position.set(RWY_X, 1.46, -147);
+    decal16.rotation.z = Math.PI;
+    worldGroup.add(decal16);
+
+    // Localizer Antenna Array & Glideslope Shelter on Runway Island
+    for (let x = RWY_X - 5; x <= RWY_X + 5; x += 1.25) {
+      const locAnt = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 0.25), MAT_POOL.fireRed);
+      locAnt.position.set(x, 1.75, -174);
+      worldGroup.add(locAnt);
+    }
+    const gsHut = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.8, 2.6), MAT_POOL.busWhite);
+    gsHut.position.set(RWY_X + 9.2, 2.2, 126);
+    const gsMast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 7.5, 8), MAT_POOL.fireRed);
+    gsMast.position.set(RWY_X + 9.2, 5.1, 128);
+    worldGroup.add(gsHut, gsMast);
+
+    // --- 5.2 Detailed North & South Cross-Sea Taxiway Viaduct Bridges ---
+    function buildCrossSeaBridge(zPos) {
+      const spanLen = 70; // X from 4 to 74
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(spanLen, 0.75, 9.2), taxiConcreteMat);
+      deck.position.set(39, 1.15, zPos);
+      deck.castShadow = true;
+      deck.receiveShadow = true;
+      worldGroup.add(deck);
+
+      // Concrete crash barriers & blast deflectors along bridge sides
+      for (const side of [-4.4, 4.4]) {
+        const parapet = new THREE.Mesh(new THREE.BoxGeometry(spanLen, 0.65, 0.35), seawallMat);
+        parapet.position.set(39, 1.72, zPos + side);
+        worldGroup.add(parapet);
+      }
+
+      const line = new THREE.Mesh(new THREE.PlaneGeometry(spanLen, 0.36), yellowLineMat);
+      line.rotation.x = -Math.PI / 2;
+      line.position.set(39, 1.54, zPos);
+      worldGroup.add(line);
+
+      for (let x = 10; x <= 68; x += 9.6) {
+        const capBeam = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.6, 8.6), seawallMat);
+        capBeam.position.set(x, 0.65, zPos);
+        worldGroup.add(capBeam);
+        for (const pSide of [-2.6, 2.6]) {
+          const pier = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.82, 2.1, 12), riprapMat);
+          pier.position.set(x, 0.1, zPos + pSide);
+          worldGroup.add(pier);
+        }
+      }
+    }
+    buildCrossSeaBridge(N_BRIDGE_Z);
+    buildCrossSeaBridge(S_BRIDGE_Z);
+
+    // --- 5.3 West Taipa Apron, Wave-Roof Terminal Complex, LRT & Support Facilities ---
+    buildReclaimedIsland(-53, 0, 116, 340);
+
+    const apronGrass = new THREE.Mesh(new THREE.BoxGeometry(112, 0.1, 334), grassMat);
+    apronGrass.position.set(-53, 1.31, 0);
+    apronGrass.receiveShadow = true;
+    worldGroup.add(apronGrass);
+
+    const apronSurface = new THREE.Mesh(new THREE.BoxGeometry(92, 0.16, 318), concreteMat);
+    apronSurface.position.set(-41, 1.35, 0);
+    apronSurface.receiveShadow = true;
+    worldGroup.add(apronSurface);
+
+    // Main Apron North-South Taxiway Spine (X = -4) + Service Road Lane (X = -13.5)
+    const spineLine = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 294), yellowLineMat);
+    spineLine.rotation.x = -Math.PI / 2;
+    spineLine.position.set(-4, 1.445, 0);
+    worldGroup.add(spineLine);
+
+    for (const roadEdge of [-12.2, -15.0]) {
+      const sLine = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 286), whiteMarkMat);
+      sLine.rotation.x = -Math.PI / 2;
+      sLine.position.set(roadEdge, 1.445, 0);
+      worldGroup.add(sLine);
+    }
+
+    // --- MFM Wave-Roof Passenger Terminal Building (X = -62, Z in [-72, +72]) ---
+    const terminalGroup = new THREE.Group();
+    const termCurtainMat = new THREE.MeshStandardMaterial({
+      map: TEX.termMap,
+      emissiveMap: TEX.termEmissive,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.12,
+      roughness: 0.22,
+      metalness: 0.62,
+    });
+    nightEmissiveMaterials.push({ mat: termCurtainMat, day: 0.08, night: 0.95 });
+
+    const roofMat = new THREE.MeshStandardMaterial({
+      color: 0xf8fafc, roughness: 0.28, metalness: 0.48, side: THREE.DoubleSide,
+    });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.78 });
+
+    // Main Concourse Curtain-Wall Block + North/South Expansion Wings
+    const termBody = new THREE.Mesh(new THREE.BoxGeometry(26, 9.2, 132), termCurtainMat);
+    termBody.position.set(-62, 5.9, 0);
+    termBody.castShadow = true;
+    termBody.receiveShadow = true;
+    terminalGroup.add(termBody);
+
+    const northWing = new THREE.Mesh(new THREE.BoxGeometry(19, 7.6, 32), termCurtainMat);
+    northWing.position.set(-63, 5.1, -80);
+    northWing.castShadow = true;
+    terminalGroup.add(northWing);
+
+    const southWing = new THREE.Mesh(new THREE.BoxGeometry(20, 7.6, 26), termCurtainMat);
+    southWing.position.set(-63, 5.1, 78);
+    southWing.castShadow = true;
+    terminalGroup.add(southWing);
+
+    const wingRoofN = new THREE.Mesh(new THREE.BoxGeometry(21, 0.5, 33.5), roofMat);
+    wingRoofN.position.set(-63, 9.1, -80);
+    const wingRoofS = new THREE.Mesh(new THREE.BoxGeometry(22, 0.5, 27.5), roofMat);
+    wingRoofS.position.set(-63, 9.1, 78);
+    terminalGroup.add(wingRoofN, wingRoofS);
+
+    // Iconic Multi-Bay Sinusoidal Wave Roof + Cantilevered Airside Canopy & V-Strut Columns
+    for (let i = -5; i <= 5; i++) {
+      const zCenter = i * 11.8;
+      const waveCrest = Math.cos(i * 0.85) * 0.85;
+      const waveSeg = new THREE.Mesh(
+        new THREE.CylinderGeometry(16.5, 16.5, 11.6, 28, 1, false, -Math.PI * 0.39, Math.PI * 0.78),
+        roofMat
+      );
+      waveSeg.rotation.x = -Math.PI / 2;
+      waveSeg.scale.set(0.98, 1.0, 0.34);
+      waveSeg.position.set(-61.5, 8.6 + waveCrest, zCenter);
+      waveSeg.castShadow = true;
+      terminalGroup.add(waveSeg);
+
+      // Rooftop skylight ribs between wave bays
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(30.5, 0.35, 0.45), steelMat);
+      rib.position.set(-61, 12.1 + waveCrest * 0.7, zCenter + 5.8);
+      terminalGroup.add(rib);
+
+      // Airside architectural V-shaped steel support columns along facade (X = -47.2)
+      const vLeft = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 9.2, 8), steelMat);
+      vLeft.position.set(-47.4, 5.6, zCenter - 1.4);
+      vLeft.rotation.x = 0.24;
+      vLeft.rotation.z = -0.16;
+      const vRight = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 9.2, 8), steelMat);
+      vRight.position.set(-47.4, 5.6, zCenter + 1.4);
+      vRight.rotation.x = -0.24;
+      vRight.rotation.z = -0.16;
+      terminalGroup.add(vLeft, vRight);
+    }
+
+    // Sweeping airside overhanging sunshade canopy
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.45, 134), roofMat);
+    canopy.position.set(-47.6, 10.2, 0);
+    canopy.rotation.z = -0.06;
+    canopy.castShadow = true;
+    terminalGroup.add(canopy);
+
+    // Rooftop Illuminated Airport Brand Signboard (Vertical facing East toward Runway)
+    const signCanvas = document.createElement('canvas');
+    signCanvas.width = 1024; signCanvas.height = 128;
+    const sgCtx = signCanvas.getContext('2d');
+    sgCtx.fillStyle = '#082f49';
+    sgCtx.fillRect(0, 0, 1024, 128);
+    sgCtx.strokeStyle = '#38bdf8';
+    sgCtx.lineWidth = 6;
+    sgCtx.strokeRect(4, 4, 1016, 120);
+    sgCtx.fillStyle = '#f8fafc';
+    sgCtx.font = 'bold 52px Inter, "Noto Sans TC", sans-serif';
+    sgCtx.textAlign = 'center';
+    sgCtx.textBaseline = 'middle';
+    sgCtx.fillText('MACAU INTERNATIONAL AIRPORT · 澳門國際機場', 512, 66);
+    const signTex = new THREE.CanvasTexture(signCanvas);
+    const signMat = new THREE.MeshStandardMaterial({
+      map: signTex, emissiveMap: signTex, emissive: 0xffffff, emissiveIntensity: 0.35, roughness: 0.3,
+    });
+    nightEmissiveMaterials.push({ mat: signMat, day: 0.25, night: 1.15 });
+    const signBoard = new THREE.Mesh(new THREE.BoxGeometry(0.6, 3.6, 44), signMat);
+    signBoard.position.set(-48.8, 13.6, 0);
+    terminalGroup.add(signBoard);
+
+    // Landside (West side X = -82) Elevated Departure Viaduct & Macau LRT Airport Station + Moving LRT Train!
+    const viaductDeck = new THREE.Mesh(new THREE.BoxGeometry(7.5, 0.7, 240), seawallMat);
+    viaductDeck.position.set(-81, 5.4, 0);
+    terminalGroup.add(viaductDeck);
+
+    const lrtGuideway = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.9, 328), taxiConcreteMat);
+    lrtGuideway.position.set(-92, 7.6, 0);
+    terminalGroup.add(lrtGuideway);
+    for (let z = -150; z <= 150; z += 25) {
+      const lrtPier = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.9, 6.4, 10), seawallMat);
+      lrtPier.position.set(-92, 4.4, z);
+      terminalGroup.add(lrtPier);
+    }
+    const lrtStationCanopy = new THREE.Mesh(
+      new THREE.CylinderGeometry(4.2, 4.2, 46, 16, 1, false, -Math.PI * 0.5, Math.PI),
+      new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.25, metalness: 0.5, transparent: true, opacity: 0.85 })
+    );
+    lrtStationCanopy.rotation.x = Math.PI / 2;
+    lrtStationCanopy.position.set(-92, 9.2, -10);
+    terminalGroup.add(lrtStationCanopy);
+
+    // Animated 2-car Macau LRT Ocean-Blue Crystal Mover Train
+    const lrtTrain = new THREE.Group();
+    for (const cOff of [-5.2, 5.2]) {
+      const carShell = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.2, 9.6), MAT_POOL.busWhite);
+      carShell.position.set(0, 1.3, cOff);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.46, 0.55, 9.64), new THREE.MeshBasicMaterial({ color: 0x0284c7 }));
+      stripe.position.set(0, 0.95, cOff);
+      const winBand = new THREE.Mesh(new THREE.BoxGeometry(2.48, 0.72, 8.6), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
+      winBand.position.set(0, 1.55, cOff);
+      lrtTrain.add(carShell, stripe, winBand);
+    }
+    lrtTrain.position.set(-92, 8.1, -90);
+    worldGroup.add(lrtTrain);
+
+    worldGroup.add(terminalGroup);
+
+    // --- Auxiliary Airport Facilities: South FBO Arch Hangars & Cargo, North Fire Station & Fuel Farm ---
+    // 1. South FBO Business Aviation Twin Barrel-Vault Hangars (Z = +116..+150, X = -68)
+    function buildArchHangar(cx, cz, w, len) {
+      const hg = new THREE.Group();
+      hg.position.set(cx, 1.4, cz);
+      const walls = new THREE.Mesh(new THREE.BoxGeometry(w, 6.8, len), MAT_POOL.busWhite);
+      walls.position.y = 3.4;
+      walls.castShadow = true;
+      hg.add(walls);
+
+      const vault = new THREE.Mesh(
+        new THREE.CylinderGeometry(len * 0.52, len * 0.52, w + 1.2, 22, 1, false, -Math.PI * 0.42, Math.PI * 0.84),
+        steelMat
+      );
+      vault.rotation.z = Math.PI / 2;
+      vault.scale.set(0.32, 1, 1);
+      vault.position.y = 5.4;
+      vault.castShadow = true;
+      hg.add(vault);
+
+      // Open hangar bay interior warm glow + sliding door panels
+      const bayGlowMat = new THREE.MeshStandardMaterial({
+        color: 0x1e293b, emissive: 0xfef3c7, emissiveIntensity: 0.25, roughness: 0.6,
+      });
+      nightEmissiveMaterials.push({ mat: bayGlowMat, day: 0.2, night: 1.1 });
+      const bayOpening = new THREE.Mesh(new THREE.PlaneGeometry(len * 0.78, 5.8), bayGlowMat);
+      bayOpening.rotation.y = Math.PI / 2;
+      bayOpening.position.set(w / 2 + 0.06, 3.0, 0);
+      hg.add(bayOpening);
+
+      for (const dSide of [-len * 0.3, len * 0.3]) {
+        const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(0.35, 5.9, len * 0.22), MAT_POOL.darkMetal);
+        doorLeaf.position.set(w / 2 + 0.2, 3.0, dSide);
+        hg.add(doorLeaf);
+      }
+      worldGroup.add(hg);
+    }
+    buildArchHangar(-68, 114, 22, 26);
+    buildArchHangar(-68, 144, 22, 26);
+
+    // Air Cargo Terminal Warehouse (X = -72, Z = +94)
+    const cargoBldg = new THREE.Mesh(new THREE.BoxGeometry(20, 6.2, 16), steelMat);
+    cargoBldg.position.set(-72, 4.5, 92);
+    cargoBldg.castShadow = true;
+    worldGroup.add(cargoBldg);
+
+    // 2. North Airport Fire Rescue Station (ARFF) + 2 Red Crash Tenders (X = -66, Z = -112)
+    const fireStation = new THREE.Group();
+    fireStation.position.set(-66, 1.4, -110);
+    const fsBody = new THREE.Mesh(new THREE.BoxGeometry(16, 5.6, 22), MAT_POOL.busWhite);
+    fsBody.position.y = 2.8;
+    fsBody.castShadow = true;
+    const fsRoofBand = new THREE.Mesh(new THREE.BoxGeometry(16.6, 0.8, 22.6), MAT_POOL.fireRed);
+    fsRoofBand.position.y = 5.8;
+    fireStation.add(fsBody, fsRoofBand);
+
+    for (let b = -1.5; b <= 1.5; b += 1) {
+      const bayDoor = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 4.0), MAT_POOL.fireRed);
+      bayDoor.rotation.y = Math.PI / 2;
+      bayDoor.position.set(8.05, 2.1, b * 5.2);
+      fireStation.add(bayDoor);
+    }
+    // 2 Parked ARFF Rosenbauer Panther Crash Fire Trucks
+    for (const tz of [-3.5, 3.5]) {
+      const truck = new THREE.Group();
+      truck.position.set(11.5, 0, tz);
+      const tBody = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.35, 1.5), MAT_POOL.fireRed);
+      tBody.position.y = 0.85;
+      tBody.castShadow = true;
+      const tCab = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.75, 1.44), MAT_POOL.cockpit);
+      tCab.position.set(1.3, 1.05, 0);
+      const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 1.3, 8), MAT_POOL.chromeMetal);
+      turret.rotation.z = Math.PI / 2;
+      turret.position.set(1.1, 1.7, 0);
+      truck.add(tBody, tCab, turret);
+      fireStation.add(truck);
+    }
+    worldGroup.add(fireStation);
+
+    // 3. North Aviation Fuel Storage Farm (3 Cylindrical White Tanks + Containment Bund + Radome)
+    for (let t = 0; t < 3; t++) {
+      const tankZ = -132 - t * 12;
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.6, 6.8, 22), MAT_POOL.busWhite);
+      tank.position.set(-72, 4.8, tankZ);
+      tank.castShadow = true;
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(4.6, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.35), roofMat);
+      dome.position.set(-72, 8.1, tankZ);
+      worldGroup.add(tank, dome);
+    }
+    // Doppler Weather Radome Tower
+    const radomeMast = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.4, 11, 10), steelMat);
+    radomeMast.position.set(-56, 6.9, -152);
+    const radomeBall = new THREE.Mesh(new THREE.SphereGeometry(2.6, 18, 16), roofMat);
+    radomeBall.position.set(-56, 13.8, -152);
+    worldGroup.add(radomeMast, radomeBall);
+
+    // --- Architectural ATC Control Tower (X = -53, Z = -88, 3x click -> Typhoon 8 Easter Egg) ---
+    const towerGroup = new THREE.Group();
+    towerGroup.position.set(-53, 1.4, -88);
+
+    const towerPodium = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.8, 3.6, 8), roofMat);
+    towerPodium.position.y = 1.8;
+    towerPodium.castShadow = true;
+    towerGroup.add(towerPodium);
+
+    const towerShaft = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 3.3, 25, 8), roofMat);
+    towerShaft.position.y = 15.5;
+    towerShaft.castShadow = true;
+    towerGroup.add(towerShaft);
+
+    // External elevator spine & mid-tower microwave ring deck
+    const elevSpine = new THREE.Mesh(new THREE.BoxGeometry(1.4, 25, 1.4), steelMat);
+    elevSpine.position.set(-2.5, 15.5, 0);
+    towerGroup.add(elevSpine);
+
+    const midGallery = new THREE.Mesh(new THREE.CylinderGeometry(4.1, 3.6, 1.1, 12), steelMat);
+    midGallery.position.y = 24.5;
+    towerGroup.add(midGallery);
+
+    const towerCabMat = new THREE.MeshStandardMaterial({
+      color: 0x0ea5e9, roughness: 0.1, metalness: 0.75,
+      emissive: 0x38bdf8, emissiveIntensity: 0.25, transparent: true, opacity: 0.9,
+    });
+    nightEmissiveMaterials.push({ mat: towerCabMat, day: 0.18, night: 1.25 });
+
+    // Lower technical sub-cab + flared 360-deg ATC glass visual control room
+    const subCab = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 2.6, 2.6, 12), MAT_POOL.darkMetal);
+    subCab.position.y = 26.4;
+    const towerCab = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 3.8, 3.8, 12), towerCabMat);
+    towerCab.position.y = 29.6;
+    towerGroup.add(subCab, towerCab);
+
+    // Structural mullions around ATC cab
+    for (let a = 0; a < 8; a++) {
+      const ang = (a / 8) * Math.PI * 2;
+      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 4.1, 6), steelMat);
+      strut.position.set(Math.cos(ang) * 4.5, 29.6, Math.sin(ang) * 4.5);
+      towerGroup.add(strut);
+    }
+
+    const towerRoof = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 5.3, 0.8, 12), roofMat);
+    towerRoof.position.y = 31.8;
+    const towerCrown = new THREE.Mesh(new THREE.ConeGeometry(3.2, 1.8, 12), steelMat);
+    towerCrown.position.y = 33.1;
+    towerGroup.add(towerRoof, towerCrown);
+
+    // Rotating Curved ASR Radar Dish & Antenna Mast Cluster
+    const towerRadar = new THREE.Group();
+    towerRadar.position.y = 34.8;
+    const dish = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.2, 2.2, 1.05, 14, 1, true, -0.8, 1.6),
+      MAT_POOL.chromeMetal
+    );
+    dish.scale.set(1.5, 1, 0.55);
+    const feedHorn = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 1.6), MAT_POOL.darkMetal);
+    feedHorn.position.z = 0.8;
+    towerRadar.add(dish, feedHorn);
+    towerGroup.add(towerRadar);
+
+    const antSpire = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.12, 3.6, 6), MAT_POOL.chromeMetal);
+    antSpire.position.y = 35.8;
+    towerGroup.add(antSpire);
+
+    const towerBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.4, 10, 10), MAT_POOL.navRed);
+    towerBeacon.position.y = 37.7;
+    towerGroup.add(towerBeacon);
+
+    const towerHitBox = new THREE.Mesh(
+      new THREE.CylinderGeometry(7.2, 7.2, 40, 8),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    towerHitBox.position.y = 19;
+    towerHitBox.userData = { isTower: true };
+    towerGroup.add(towerHitBox);
+    worldGroup.add(towerGroup);
+
+    // --- 5.4 Articulated Glass Jetbridges (1-5), Remote Stands (6-18), Floodlights & GSE ---
+    const GATES = [];
+    const marshals = [];
+
+    function createMarshalFigure(x, z, facingYaw = 0) {
+      const g = new THREE.Group();
+      g.position.set(x, 1.43, z);
+      g.rotation.y = facingYaw;
+      const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.55, 8), MAT_POOL.darkMetal);
+      legs.position.y = 0.28;
+      g.add(legs);
+      const torso = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.22, 0.24, 0.68, 8),
+        new THREE.MeshStandardMaterial({ color: 0xa3e635, emissive: 0x65a30d, emissiveIntensity: 0.35 })
+      );
+      torso.position.y = 0.88;
+      g.add(torso);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), MAT_POOL.busYellow);
+      head.position.y = 1.38;
+      g.add(head);
+
+      const wandMat = new THREE.MeshBasicMaterial({ color: 0xff3b00 });
+      const wandGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.72, 6);
+      const leftArm = new THREE.Group();
+      leftArm.position.set(-0.28, 1.12, 0);
+      const lWand = new THREE.Mesh(wandGeo, wandMat);
+      lWand.position.y = 0.38;
+      leftArm.add(lWand);
+      g.add(leftArm);
+
+      const rightArm = new THREE.Group();
+      rightArm.position.set(0.28, 1.12, 0);
+      const rWand = new THREE.Mesh(wandGeo, wandMat);
+      rWand.position.y = 0.38;
+      rightArm.add(rWand);
+      g.add(rightArm);
+
+      worldGroup.add(g);
+      marshals.push({ group: g, leftArm, rightArm, phase: Math.random() * Math.PI * 2 });
+    }
+
+    // High-Mast Apron Floodlight Tower Builder + Night Ground Light Pool
+    function buildFloodlightMast(x, z, aimEast = true) {
+      const mastGroup = new THREE.Group();
+      mastGroup.position.set(x, 1.4, z);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.48, 23, 8), steelMat);
+      pole.position.y = 11.5;
+      pole.castShadow = true;
+      mastGroup.add(pole);
+
+      const headBar = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.7, 3.8), MAT_POOL.darkMetal);
+      headBar.position.set(aimEast ? 0.5 : -0.5, 23.1, 0);
+      mastGroup.add(headBar);
+
+      const lampGlowMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+      const lampFace = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.55), lampGlowMat);
+      lampFace.position.set(aimEast ? 0.95 : -0.95, 22.9, 0);
+      lampFace.rotation.y = aimEast ? Math.PI / 2 : -Math.PI / 2;
+      lampFace.rotation.x = 0.35;
+      mastGroup.add(lampFace);
+      worldGroup.add(mastGroup);
+
+      // Soft warm radial light pool on the apron concrete at night
+      const pool = new THREE.Mesh(
+        new THREE.PlaneGeometry(36, 32),
+        new THREE.MeshBasicMaterial({
+          map: TEX.lightPoolTex,
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      pool.rotation.x = -Math.PI / 2;
+      pool.position.set(x + (aimEast ? 18 : -18), 1.46, z);
+      pool.visible = isNightActive;
+      worldGroup.add(pool);
+      nightOnlyObjects.push(pool);
+    }
+
+    for (const fz of [-135, -105, -58, -18, 18, 58, 95, 132]) {
+      buildFloodlightMast(-48.2, fz, true);
+    }
+
+    // Helper: Paint Stand Equipment Restraint Area (Red Safety Box), Lead-in Line, Stop Bars & Parked GSE
+    function decorateAircraftStand(standX, z, labelText, bgColor) {
+      // Red outline safety box
+      const boxW = 14.5, boxD = 13.5;
+      for (const dz of [-boxD / 2, boxD / 2]) {
+        const hLine = new THREE.Mesh(new THREE.PlaneGeometry(boxW, 0.18), redLineMat);
+        hLine.rotation.x = -Math.PI / 2;
+        hLine.position.set(standX, 1.44, z + dz);
+        worldGroup.add(hLine);
+      }
+      for (const dx of [-boxW / 2, boxW / 2]) {
+        const vLine = new THREE.Mesh(new THREE.PlaneGeometry(0.18, boxD), redLineMat);
+        vLine.rotation.x = -Math.PI / 2;
+        vLine.position.set(standX + dx, 1.44, z);
+        worldGroup.add(vLine);
+      }
+      // Yellow T-stop bars
+      const stopBar = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 3.2), yellowLineMat);
+      stopBar.rotation.x = -Math.PI / 2;
+      stopBar.position.set(standX - 4.2, 1.448, z);
+      worldGroup.add(stopBar);
+
+      const leadLen = Math.abs(standX - -4) + 3;
+      const leadLine = new THREE.Mesh(new THREE.PlaneGeometry(leadLen, 0.26), yellowLineMat);
+      leadLine.rotation.x = -Math.PI / 2;
+      leadLine.position.set((standX - 4) / 2 - 1.5, 1.445, z);
+      worldGroup.add(leadLine);
+
+      const padDecal = createTextDecal(labelText, bgColor, '#0f172a', 4.4, 2.5);
+      padDecal.position.set(standX - 6.1, 1.455, z);
+      worldGroup.add(padDecal);
+
+      // Parked Ground Support Equipment (Pushback Tug + Baggage Cart Train) outside safety line
+      const gse = new THREE.Group();
+      gse.position.set(standX - 3.2, 1.43, z + 7.8);
+      const tug = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.72, 0.95), MAT_POOL.busWhite);
+      tug.position.y = 0.42;
+      tug.castShadow = true;
+      gse.add(tug);
+      for (let c = 1; c <= 2; c++) {
+        const cart = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.85, 0.9), steelMat);
+        cart.position.set(c * 1.65, 0.5, 0);
+        const tarp = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.65, 0.82), new THREE.MeshStandardMaterial({ color: 0x0284c7 }));
+        tarp.position.set(c * 1.65, 0.5, 0);
+        gse.add(cart, tarp);
+      }
+      worldGroup.add(gse);
+    }
+
+    // Articulated Glass Jetbridge Builder for Gates 1-5
+    const jbGlassMat = new THREE.MeshStandardMaterial({
+      color: 0x7dd3fc, roughness: 0.15, metalness: 0.55,
+      emissive: 0xe0f2fe, emissiveIntensity: 0.15, transparent: true, opacity: 0.78,
+    });
+    nightEmissiveMaterials.push({ mat: jbGlassMat, day: 0.08, night: 0.75 });
+
+    function buildDetailedJetbridge(z, standX) {
+      const jb = new THREE.Group();
+      // 1. Fixed terminal pier stub + cylindrical Rotunda hub
+      const fixedStub = new THREE.Mesh(new THREE.BoxGeometry(5.5, 2.2, 2.1), roofMat);
+      fixedStub.position.set(-46.5, 4.4, z - 3.6);
+      fixedStub.castShadow = true;
+      jb.add(fixedStub);
+
+      const rotunda = new THREE.Mesh(new THREE.CylinderGeometry(1.65, 1.65, 2.7, 16), roofMat);
+      rotunda.position.set(-43.4, 4.4, z - 3.6);
+      rotunda.castShadow = true;
+      const rotPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 3.3, 12), MAT_POOL.darkMetal);
+      rotPillar.position.set(-43.4, 1.8, z - 3.6);
+      jb.add(rotunda, rotPillar);
+
+      // 2. Telescoping Glass Tunnel Arm angled toward forward L1 cabin door
+      const armPivot = new THREE.Group();
+      armPivot.position.set(-43.4, 4.25, z - 3.6);
+      armPivot.rotation.y = -0.14;
+
+      // Outer tunnel + steel roof/floor frames + glass walls
+      const seg1Glass = new THREE.Mesh(new THREE.BoxGeometry(7.2, 1.9, 1.85), jbGlassMat);
+      seg1Glass.position.set(3.6, 0, 0);
+      const seg1Roof = new THREE.Mesh(new THREE.BoxGeometry(7.3, 0.24, 2.05), roofMat);
+      seg1Roof.position.set(3.6, 1.02, 0);
+      const seg1Floor = new THREE.Mesh(new THREE.BoxGeometry(7.3, 0.26, 2.05), steelMat);
+      seg1Floor.position.set(3.6, -1.02, 0);
+
+      // Inner telescoping tunnel segment
+      const seg2Glass = new THREE.Mesh(new THREE.BoxGeometry(6.6, 1.72, 1.62), jbGlassMat);
+      seg2Glass.position.set(9.8, -0.05, 0);
+      const seg2Roof = new THREE.Mesh(new THREE.BoxGeometry(6.7, 0.2, 1.8), roofMat);
+      seg2Roof.position.set(9.8, 0.88, 0);
+      const seg2Floor = new THREE.Mesh(new THREE.BoxGeometry(6.7, 0.22, 1.8), steelMat);
+      seg2Floor.position.set(9.8, -0.96, 0);
+
+      // Under-slung white HVAC air conditioning unit
+      const hvac = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.75, 1.2), MAT_POOL.busWhite);
+      hvac.position.set(10.6, -1.42, 0);
+
+      // T-Bogie wheeled support column + service stairs
+      const bogieLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 2.6, 10), steelMat);
+      bogieLeg.position.set(11.4, -1.65, 0);
+      const bogieAxle = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.25, 1.8), MAT_POOL.darkMetal);
+      bogieAxle.position.set(11.4, -2.7, 0);
+      for (const wz of [-0.85, 0.85]) {
+        const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.22, 12), MAT_POOL.tireRubber);
+        wh.rotation.x = Math.PI / 2;
+        wh.position.set(11.4, -2.7, wz);
+        armPivot.add(wh);
+      }
+
+      // Black accordion rubber aircraft-door docking canopy
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.05, 1.9), MAT_POOL.tireRubber);
+      hood.position.set(13.2, -0.02, 0.35);
+      hood.rotation.y = 0.28;
+
+      armPivot.add(seg1Glass, seg1Roof, seg1Floor, seg2Glass, seg2Roof, seg2Floor, hvac, bogieLeg, bogieAxle, hood);
+      jb.add(armPivot);
+      worldGroup.add(jb);
+    }
+
+    const jetbridgeZ = [-48, -24, 0, 24, 48];
+    jetbridgeZ.forEach((z, idx) => {
+      const gateId = String(idx + 1);
+      const standX = -27;
+      buildDetailedJetbridge(z, standX);
+      decorateAircraftStand(standX, z, `G${gateId}`, '#eab308');
+      createMarshalFigure(standX - 7.4, z + 1.6, Math.PI / 2);
+
+      GATES.push({
+        id: gateId,
+        isRemote: false,
+        x: standX,
+        z,
+        heading: -Math.PI / 2,
+        occupiedBy: null,
+      });
+    });
+
+    // Build Remote Stands (6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 18)
+    const remoteConfigs = [
+      { id: '6', x: -23, z: -142 },
+      { id: '7', x: -23, z: -122 },
+      { id: '8', x: -23, z: -102 },
+      { id: '9', x: -41, z: -136 },
+      { id: '10', x: -41, z: -114 },
+      { id: '12', x: -23, z: 76 },
+      { id: '13', x: -23, z: 96 },
+      { id: '14', x: -23, z: 116 },
+      { id: '15', x: -23, z: 136 },
+      { id: '16', x: -42, z: 92 },
+      { id: '18', x: -42, z: 122 },
+    ];
+    remoteConfigs.forEach((rc) => {
+      decorateAircraftStand(rc.x, rc.z, `R${rc.id}`, '#f59e0b');
+      createMarshalFigure(rc.x - 7.0, rc.z - 1.6, Math.PI / 2);
+
+      GATES.push({
+        id: rc.id,
+        isRemote: true,
+        x: rc.x,
+        z: rc.z,
+        heading: -Math.PI / 2,
+        occupiedBy: null,
+      });
+    });
+
+    // Detailed Patrol Utility Vehicles on Apron Service Road
+    const serviceCars = [];
+    for (let i = 0; i < 3; i++) {
+      const car = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.72, 2.5), MAT_POOL.busYellow);
+      body.position.y = 0.48;
+      body.castShadow = true;
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.52, 1.3), MAT_POOL.cockpit);
+      cab.position.set(0, 0.92, -0.1);
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffa500 }));
+      beacon.position.set(0, 1.28, -0.1);
+      car.add(body, cab, beacon);
+      car.position.set(-13.6, 1.42, -110 + i * 95);
+      worldGroup.add(car);
+      serviceCars.push({ mesh: car, z: -110 + i * 95, dir: i % 2 === 0 ? 1 : -1 });
+    }
+
+    // --- 5.5 Airfield Lighting, ALS Piers, Detailed Macau Skyline & Cable-Stayed Friendship Bridge ---
+    const dummy = new THREE.Object3D();
+
+    const lightPositions = [];
+    const lightColors = [];
+    const cWhite = new THREE.Color(0xfef9c3);
+    const cBlue = new THREE.Color(0x38bdf8);
+    const cGreen = new THREE.Color(0x22c55e);
+    const cRed = new THREE.Color(0xef4444);
+
+    for (let z = -164; z <= 164; z += 10) {
+      lightPositions.push([RWY_X - 6.5, 1.55, z]); lightColors.push(cWhite);
+      lightPositions.push([RWY_X + 6.5, 1.55, z]); lightColors.push(cWhite);
+      lightPositions.push([RWY_X, 1.47, z]); lightColors.push(Math.abs(z) > 130 ? cRed : cWhite);
+    }
+    for (let x = RWY_X - 5.5; x <= RWY_X + 5.5; x += 1.2) {
+      lightPositions.push([x, 1.55, 166]); lightColors.push(cGreen);
+      lightPositions.push([x, 1.55, -166]); lightColors.push(cRed);
+    }
+    for (const bz of [N_BRIDGE_Z, S_BRIDGE_Z]) {
+      for (let x = 6; x <= 76; x += 7) {
+        lightPositions.push([x, 1.62, bz - 4.1]); lightColors.push(cBlue);
+        lightPositions.push([x, 1.62, bz + 4.1]); lightColors.push(cBlue);
+        lightPositions.push([x, 1.56, bz]); lightColors.push(cGreen);
+      }
+    }
+    // Marine ALS Trestle Piers with Piles & Crossbars
+    for (const sign of [1, -1]) {
+      const pierBeam = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.35, 84), seawallMat);
+      pierBeam.position.set(RWY_X, 1.08, sign * 210);
+      worldGroup.add(pierBeam);
+      for (let d = 174; d <= 248; d += 8) {
+        const crossbar = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.2, 0.35), steelMat);
+        crossbar.position.set(RWY_X, 1.28, sign * d);
+        const pile = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 1.5, 6), riprapMat);
+        pile.position.set(RWY_X, 0.4, sign * d);
+        worldGroup.add(crossbar, pile);
+
+        lightPositions.push([RWY_X - 2.2, 1.48, sign * d]); lightColors.push(cWhite);
+        lightPositions.push([RWY_X, 1.48, sign * d]); lightColors.push(cWhite);
+        lightPositions.push([RWY_X + 2.2, 1.48, sign * d]); lightColors.push(cWhite);
+      }
+    }
+
+    const airfieldLightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const airfieldLightsIM = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(0.25, 6, 6),
+      airfieldLightMat,
+      lightPositions.length
+    );
+    lightPositions.forEach((p, i) => {
+      dummy.position.set(p[0], p[1], p[2]);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      airfieldLightsIM.setMatrixAt(i, dummy.matrix);
+      airfieldLightsIM.setColorAt(i, lightColors[i]);
+    });
+    airfieldLightsIM.instanceMatrix.needsUpdate = true;
+    airfieldLightsIM.instanceColor.needsUpdate = true;
+    worldGroup.add(airfieldLightsIM);
+
+    // PAPI 4-light boxes on RWY 34
+    for (let i = 0; i < 4; i++) {
+      const papiHousing = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.45, 0.9), MAT_POOL.fireRed);
+      papiHousing.position.set(RWY_X - 8.5 - i * 1.15, 1.55, 130);
+      const papiLens = new THREE.Mesh(
+        new THREE.SphereGeometry(0.26, 8, 8),
+        new THREE.MeshBasicMaterial({ color: i < 2 ? 0xffffff : 0xff2222 })
+      );
+      papiLens.position.set(RWY_X - 8.5 - i * 1.15, 1.62, 130.5);
+      worldGroup.add(papiHousing, papiLens);
+    }
+
+    // --- Architectural Cotai Strip Resort Skyline (Textured Window Towers + Setback Penthouses) ---
+    const skylineGroup = new THREE.Group();
+    // Base Cotai land peninsula strip behind airport
+    const cotaiLand = new THREE.Mesh(new THREE.BoxGeometry(105, 1.6, 390), riprapMat);
+    cotaiLand.position.set(-168, 0.8, -10);
+    skylineGroup.add(cotaiLand);
+
+    for (let i = 0; i < 28; i++) {
+      const hMat = TEX.hotelMaterials[i % TEX.hotelMaterials.length];
+      let bx = -138 - (i % 4) * 20 - Math.sin(i * 1.7) * 7;
+      const bz = -165 + i * 12.2;
+      // Clear front plaza corridor around Z=38 so Parisian Eiffel Tower stands unobstructed
+      if (Math.abs(bz - 38) < 22 && bx > -162) bx -= 34;
+      const bh = 20 + ((i * 19) % 36);
+      const bw = 11 + (i % 3) * 4.5;
+      const bd = 12 + ((i + 1) % 3) * 5;
+
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), hMat);
+      tower.position.set(bx, 1.5 + bh / 2, bz);
+      tower.castShadow = true;
+      skylineGroup.add(tower);
+
+      // Stepped penthouse crown / dome on tall resort towers
+      const crown = new THREE.Mesh(new THREE.BoxGeometry(bw * 0.68, 4.2, bd * 0.68), hMat);
+      crown.position.set(bx, 1.5 + bh + 2.1, bz);
+      skylineGroup.add(crown);
+    }
+
+    // 1. Parisian Macau Eiffel Tower (Front Cotai Plaza X = -128, Z = 38, unobstructed view)
+    const eiffelMat = new THREE.MeshStandardMaterial({
+      color: 0xd97706, roughness: 0.32, metalness: 0.78,
+      emissive: 0xf59e0b, emissiveIntensity: 0.18,
+    });
+    nightEmissiveMaterials.push({ mat: eiffelMat, day: 0.08, night: 1.15 });
+
+    const eiffelGroup = new THREE.Group();
+    eiffelGroup.position.set(-128, 1.5, 38);
+    eiffelGroup.scale.setScalar(1.22);
+    for (const lx of [-1, 1]) {
+      for (const lz of [-1, 1]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.6, 17, 6), eiffelMat);
+        leg.position.set(lx * 4.4, 8.2, lz * 4.4);
+        leg.rotation.z = lx * 0.24;
+        leg.rotation.x = -lz * 0.24;
+        eiffelGroup.add(leg);
+      }
+    }
+    const eDeck1 = new THREE.Mesh(new THREE.BoxGeometry(11.5, 1.3, 11.5), eiffelMat);
+    eDeck1.position.y = 16.5;
+    const eMidShaft = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 4.2, 16, 4), eiffelMat);
+    eMidShaft.position.y = 25;
+    eMidShaft.rotation.y = Math.PI / 4;
+    const eDeck2 = new THREE.Mesh(new THREE.BoxGeometry(7.2, 1.1, 7.2), eiffelMat);
+    eDeck2.position.y = 33.2;
+    const eUpperShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 2.1, 18, 4), eiffelMat);
+    eUpperShaft.position.y = 42.5;
+    eUpperShaft.rotation.y = Math.PI / 4;
+    const eTopCupola = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 2.0, 8), eiffelMat);
+    eTopCupola.position.y = 52;
+    const eAntenna = new THREE.Mesh(new THREE.ConeGeometry(0.45, 9, 6), MAT_POOL.chromeMetal);
+    eAntenna.position.y = 57.5;
+    eiffelGroup.add(eDeck1, eMidShaft, eDeck2, eUpperShaft, eTopCupola, eAntenna);
+    skylineGroup.add(eiffelGroup);
+
+    // 2. Grand Lisboa Iconic Blooming Golden Lotus & Feathered Fan Tower (X = -188, Z = -168)
+    const lisboaMat = new THREE.MeshStandardMaterial({
+      color: 0xeab308, roughness: 0.24, metalness: 0.82,
+      emissive: 0xfacc15, emissiveIntensity: 0.16,
+    });
+    nightEmissiveMaterials.push({ mat: lisboaMat, day: 0.08, night: 1.0 });
+
+    const lisboaGroup = new THREE.Group();
+    lisboaGroup.position.set(-188, 1.5, -168);
+    const lDome = new THREE.Mesh(new THREE.SphereGeometry(11, 16, 12), TEX.hotelMaterials[2]);
+    lDome.scale.set(1.2, 0.75, 1.2);
+    lDome.position.y = 6;
+    lisboaGroup.add(lDome);
+
+    // 12 Sculpted Blooming Lotus Petals radially around podium
+    for (let p = 0; p < 12; p++) {
+      const ang = (p / 12) * Math.PI * 2;
+      const petal = new THREE.Mesh(new THREE.ConeGeometry(3.2, 22, 5), lisboaMat);
+      petal.scale.set(0.55, 1, 1.25);
+      petal.position.set(6.2, 13.5, 0);
+      petal.rotation.set(0, 0, -0.44);
+      const holder = new THREE.Group();
+      holder.rotation.y = ang;
+      holder.add(petal);
+      lisboaGroup.add(holder);
+    }
+    // Flared Feathered Fan Main Tower
+    const lNeck = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 5.5, 14, 10), TEX.hotelMaterials[2]);
+    lNeck.position.y = 24;
+    const lFanUpper = new THREE.Mesh(new THREE.CylinderGeometry(11, 5, 34, 8), lisboaMat);
+    lFanUpper.scale.set(0.45, 1, 1.25);
+    lFanUpper.position.y = 46;
+    const lCrownSpire = new THREE.Mesh(new THREE.ConeGeometry(5, 12, 8), lisboaMat);
+    lCrownSpire.scale.set(0.42, 1, 1.1);
+    lCrownSpire.position.y = 68;
+    lisboaGroup.add(lNeck, lFanUpper, lCrownSpire);
+    skylineGroup.add(lisboaGroup);
+
+    // 3. Macau Tower 338m Observation Spire (X = -176, Z = +146)
+    const mTowerGroup = new THREE.Group();
+    mTowerGroup.position.set(-176, 1.5, 146);
+    const mtShaft = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 2.8, 56, 12), roofMat);
+    mtShaft.position.y = 28;
+    const mtPodLower = new THREE.Mesh(new THREE.CylinderGeometry(6.8, 3.2, 4.2, 16), TEX.hotelMaterials[1]);
+    mtPodLower.position.y = 55;
+    const mtPodUpper = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 6.8, 3.8, 16), towerCabMat);
+    mtPodUpper.position.y = 59;
+    const mtSpire = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 1.1, 24, 8), MAT_POOL.fireRed);
+    mtSpire.position.y = 72;
+    const mtBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 8), MAT_POOL.navRed);
+    mtBeacon.position.y = 84.5;
+    mTowerGroup.add(mtShaft, mtPodLower, mtPodUpper, mtSpire, mtBeacon);
+    skylineGroup.add(mTowerGroup);
+
+    worldGroup.add(skylineGroup);
+
+    // --- 4. Cable-Stayed Ponte da Amizade (Friendship Bridge) at Z = -235 ---
+    const fBridgeGroup = new THREE.Group();
+    const fBridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(400, 1.25, 8.4), taxiConcreteMat);
+    fBridgeDeck.position.set(-10, 9.2, -235);
+    fBridgeGroup.add(fBridgeDeck);
+
+    // Sub-deck concrete piers across sea
+    for (let px = -190; px <= 170; px += 30) {
+      if (Math.abs(px - -90) < 12 || Math.abs(px - 50) < 12) continue;
+      const bPier = new THREE.Mesh(new THREE.BoxGeometry(2.2, 9.2, 6.2), riprapMat);
+      bPier.position.set(px, 4.6, -235);
+      fBridgeGroup.add(bPier);
+    }
+
+    // Twin H/A-Frame Cable-Stayed Pylons + Harp Fan Stay Cables!
+    const cablePoints = [];
+    for (const px of [-90, 50]) {
+      for (const sideZ of [-3.6, 3.6]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(2.2, 38, 1.6), roofMat);
+        leg.position.set(px, 19, -235 + sideZ);
+        leg.rotation.x = sideZ > 0 ? -0.06 : 0.06;
+        fBridgeGroup.add(leg);
+      }
+      const crossBeam1 = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.6, 7.6), roofMat);
+      crossBeam1.position.set(px, 24, -235);
+      const crossBeam2 = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.5, 6.0), roofMat);
+      crossBeam2.position.set(px, 35, -235);
+      const pBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 8), MAT_POOL.navRed);
+      pBeacon.position.set(px, 38.6, -235);
+      fBridgeGroup.add(crossBeam1, crossBeam2, pBeacon);
+
+      // Stay cables fanning left & right from upper pylon
+      for (let s = 1; s <= 7; s++) {
+        const anchorY = 25 + s * 1.75;
+        const deckSpan = s * 8.5;
+        for (const dir of [-1, 1]) {
+          for (const cz of [-3.3, 3.3]) {
+            cablePoints.push(new THREE.Vector3(px, anchorY, -235 + cz * 0.7));
+            cablePoints.push(new THREE.Vector3(px + dir * deckSpan, 9.8, -235 + cz));
+          }
+        }
+      }
+    }
+    const stayCableMat = new THREE.LineBasicMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.65 });
+    const stayCables = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(cablePoints), stayCableMat);
+    fBridgeGroup.add(stayCables);
+    worldGroup.add(fBridgeGroup);
+
+    const CAR_COUNT = 38;
+    const bridgeCarsIM = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(1.7, 0.58, 0.85),
+      new THREE.MeshBasicMaterial({ color: 0xffffff }),
+      CAR_COUNT
+    );
+    const carData = [];
+    for (let i = 0; i < CAR_COUNT; i++) {
+      const dir = i % 2 === 0 ? 1 : -1;
+      carData.push({ x: -195 + (i / CAR_COUNT) * 390, dir, speed: 12 + (i % 5) * 2.2 });
+      bridgeCarsIM.setColorAt(i, dir > 0 ? new THREE.Color(0xfef08a) : new THREE.Color(0xf87171));
+    }
+    bridgeCarsIM.instanceColor.needsUpdate = true;
+    worldGroup.add(bridgeCarsIM);
+
+    // --- 5.6 Runway Closure NOTAM Red 'X' Markers & Follow-Me Inspection Car ---
+    const notamGroup = new THREE.Group();
+    notamGroup.visible = false;
+    const redXMat = new THREE.MeshBasicMaterial({ color: 0xff1e1e });
+    for (const zEnd of [154, -154]) {
+      const xHolder = new THREE.Group();
+      xHolder.position.set(RWY_X, 1.65, zEnd);
+      const b1 = new THREE.Mesh(new THREE.BoxGeometry(9.5, 0.35, 1.3), redXMat);
+      b1.rotation.y = Math.PI / 4;
+      const b2 = new THREE.Mesh(new THREE.BoxGeometry(9.5, 0.35, 1.3), redXMat);
+      b2.rotation.y = -Math.PI / 4;
+      xHolder.add(b1, b2);
+      notamGroup.add(xHolder);
+    }
+    const inspectCar = new THREE.Group();
+    const icBody = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.95, 3.3), MAT_POOL.busYellow);
+    icBody.position.y = 0.55;
+    const icCab = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.55, 1.6), MAT_POOL.cockpit);
+    icCab.position.set(0, 1.1, -0.1);
+    const icLightBar = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.25, 0.45), redXMat);
+    icLightBar.position.set(0, 1.5, -0.1);
+    inspectCar.add(icBody, icCab, icLightBar);
+    inspectCar.position.set(RWY_X, 1.45, 110);
+    notamGroup.add(inspectCar);
+    worldGroup.add(notamGroup);
+
+    // Apply Theme (Day / Night)
+    function applyTheme(night) {
+      isNightActive = night;
+      document.body.classList.toggle('theme-night', night);
+      if (night) {
+        scene.background = new THREE.Color(0x050b16);
+        scene.fog = new THREE.FogExp2(0x050b16, 0.00105);
+        hemiLight.intensity = 0.38;
+        dirLight.intensity = 0.42;
+        dirLight.color.setHex(0x93c5fd);
+        apronGlowLight.intensity = 2.6;
+        seaMat.color.setHex(0x07192e);
+        airfieldLightMat.color.setHex(0xffffff);
+        stayCableMat.opacity = 0.35;
+      } else {
+        scene.background = new THREE.Color(0xdbeafe);
+        scene.fog = new THREE.FogExp2(0xdbeafe, 0.00088);
+        hemiLight.intensity = 1.2;
+        dirLight.intensity = 1.72;
+        dirLight.color.setHex(0xfffbeb);
+        apronGlowLight.intensity = 0.0;
+        seaMat.color.setHex(0x1d7ea8);
+        airfieldLightMat.color.setHex(0xe2e8f0);
+        stayCableMat.opacity = 0.72;
+      }
+      for (const item of nightEmissiveMaterials) {
+        item.mat.emissiveIntensity = night ? item.night : item.day;
+      }
+      for (const obj of nightOnlyObjects) {
+        obj.visible = night;
+      }
+    }
+
+    function syncThemeFromPref() {
+      if (themePref === 'DAY') applyTheme(false);
+      else if (themePref === 'NIGHT') applyTheme(true);
+      else {
+        const { hour } = getMacauDateParts();
+        applyTheme(hour >= 19 || hour < 6);
+      }
+      document.getElementById('btn-theme-day').classList.toggle('active', themePref === 'DAY');
+      document.getElementById('btn-theme-night').classList.toggle('active', themePref === 'NIGHT');
+      document.getElementById('btn-theme-auto').classList.toggle('active', themePref === 'AUTO');
+    }
+    syncThemeFromPref();
+
+    // =========================================================================
+    // 6. HIGH-DETAIL SWEPT-WING AIRLINER, RETRACTABLE GEAR & SHUTTLE BUILDERS
+    // =========================================================================
+    function createLabelSprite(flight) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 76;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
+      ctx.beginPath();
+      ctx.roundRect(4, 4, 248, 68, 12);
+      ctx.fill();
+      ctx.strokeStyle = flight.direction === 'DEP' ? '#38bdf8' : '#34d399';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 24px Inter, sans-serif';
+      ctx.fillText(`${flight.flight_no}`, 16, 33);
+
+      ctx.fillStyle = flight.direction === 'DEP' ? '#7dd3fc' : '#6ee7b7';
+      ctx.font = 'bold 18px Inter, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText(flight.direction === 'DEP' ? '離 DEP' : '抵 ARR', 238, 32);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '18px "Noto Sans TC", sans-serif';
+      const gateTxt = flight.assignedGate ? `G${flight.assignedGate}` : '';
+      ctx.fillText(`${flight.city || '澳門'} ${gateTxt}`.trim(), 16, 59);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(11, 3.3, 1);
+      sprite.position.set(0, 4.9, 0);
+      return { sprite, texture: tex, material: mat };
+    }
+
+    function buildAircraftMesh(flight) {
+      const root = new THREE.Group();
+      const bodyPivot = new THREE.Group();
+      root.add(bodyPivot);
+
+      const mats = getLiveryMaterials(flight.airline_code);
+
+      // 1. Fuselage with lit cabin window strip & door outlines
+      const fuse = new THREE.Mesh(AC_GEO.fuselageGeo, mats.fuselage);
+      fuse.castShadow = true;
+      bodyPivot.add(fuse);
+
+      // Airline cheatline belly accent stripe
+      const bellyAccent = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.14, 8.2), mats.accent);
+      bellyAccent.position.set(0, -0.18, 0);
+      bodyPivot.add(bellyAccent);
+
+      // 2. Smooth Lathe Radome Nose + Wrap-around Cockpit Windshield
+      const nose = new THREE.Mesh(AC_GEO.noseGeo, mats.plainBody);
+      nose.position.z = 4.2;
+      nose.castShadow = true;
+      bodyPivot.add(nose);
+
+      const windshield = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.56, 0.72, 0.75, 12, 1, false, -Math.PI * 0.36, Math.PI * 0.72),
+        MAT_POOL.cockpit
+      );
+      windshield.rotation.x = Math.PI * 0.36;
+      windshield.position.set(0, 0.38, 4.95);
+      bodyPivot.add(windshield);
+
+      // 3. Upswept Tapered APU Tail Cone + Metal Exhaust Nozzle
+      const tailCone = new THREE.Mesh(AC_GEO.tailConeGeo, mats.plainBody);
+      tailCone.position.z = -4.2;
+      tailCone.castShadow = true;
+      bodyPivot.add(tailCone);
+
+      // 4. 28-Deg Swept Wings + Wing-Root Belly Fairing + Flap Canoes + Blended Winglets
+      const wingBoxFairing = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.42, 2.9), mats.plainBody);
+      wingBoxFairing.position.set(0, -0.45, 0.25);
+      bodyPivot.add(wingBoxFairing);
+
+      const rightWing = new THREE.Mesh(AC_GEO.rightWingGeo, mats.wing);
+      rightWing.position.set(0, -0.22, 0.25);
+      rightWing.castShadow = true;
+      const leftWing = new THREE.Mesh(AC_GEO.leftWingGeo, mats.wing);
+      leftWing.position.set(0, -0.22, 0.25);
+      leftWing.castShadow = true;
+      bodyPivot.add(rightWing, leftWing);
+
+      for (const side of [-1, 1]) {
+        // Blended upturned winglet in airline tail color
+        const wl = new THREE.Mesh(AC_GEO.wingletGeo, mats.tail);
+        wl.position.set(side * 5.32, 0.08, 0.25);
+        wl.rotation.z = side * -0.14;
+        bodyPivot.add(wl);
+
+        // Flap track fairings under trailing edge
+        for (const fx of [1.8, 3.1, 4.2]) {
+          const canoe = new THREE.Mesh(AC_GEO.flapCanoeGeo, mats.plainBody);
+          canoe.position.set(side * fx, -0.24 + (fx - 0.7) * 0.055, -0.85 - (fx - 1.5) * 0.25);
+          bodyPivot.add(canoe);
+        }
+
+        // Detailed High-Bypass Turbofan Engine + Pylon + Chrome Inlet + Dark Fan + Spinner
+        const engGroup = new THREE.Group();
+        engGroup.position.set(side * 2.25, -0.62, 0.95);
+
+        const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.45, 1.35), mats.wing);
+        pylon.position.set(0, 0.36, -0.15);
+        const cowl = new THREE.Mesh(AC_GEO.engCowlGeo, mats.accent);
+        cowl.castShadow = true;
+        const lip = new THREE.Mesh(AC_GEO.engInletLipGeo, MAT_POOL.chromeMetal);
+        lip.position.z = 0.82;
+        const fan = new THREE.Mesh(AC_GEO.engFanGeo, MAT_POOL.fanDark);
+        fan.position.z = 0.65;
+        const spinner = new THREE.Mesh(AC_GEO.engSpinnerGeo, MAT_POOL.chromeMetal);
+        spinner.position.z = 0.74;
+        const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.27, 0.45, 14), MAT_POOL.darkMetal);
+        exhaust.rotation.x = Math.PI / 2;
+        exhaust.position.z = -0.95;
+
+        engGroup.add(pylon, cowl, lip, fan, spinner, exhaust);
+        bodyPivot.add(engGroup);
+      }
+
+      // 5. Swept Vertical Tail Fin (Airline Livery + Accent Ribbon) & Swept Horizontal Stabilizers
+      const vTail = new THREE.Mesh(AC_GEO.vTailGeo, mats.tail);
+      vTail.position.set(0, 0.62, -3.55);
+      vTail.castShadow = true;
+      bodyPivot.add(vTail);
+
+      const tailRibbon = new THREE.Mesh(new THREE.BoxGeometry(0.15, 1.85, 0.42), mats.accent);
+      tailRibbon.position.set(0, 1.75, -5.35);
+      tailRibbon.rotation.x = -0.52;
+      bodyPivot.add(tailRibbon);
+
+      const hStab = new THREE.Mesh(AC_GEO.hStabGeo, mats.wing);
+      hStab.position.set(0, 0.34, -5.35);
+      bodyPivot.add(hStab);
+
+      // 6. Retractable Tricycle Landing Gear (Nose + Left/Right Main Bogies)
+      const gearGroup = new THREE.Group();
+      const noseStrut = new THREE.Mesh(AC_GEO.strutGeo, MAT_POOL.chromeMetal);
+      noseStrut.position.set(0, -0.82, 4.1);
+      const noseWheel = new THREE.Mesh(AC_GEO.wheelGeo, MAT_POOL.tireRubber);
+      noseWheel.scale.setScalar(0.82);
+      noseWheel.position.set(0, -1.2, 4.1);
+      gearGroup.add(noseStrut, noseWheel);
+
+      for (const side of [-1, 1]) {
+        const mStrut = new THREE.Mesh(AC_GEO.strutGeo, MAT_POOL.chromeMetal);
+        mStrut.position.set(side * 1.35, -0.82, 0.05);
+        gearGroup.add(mStrut);
+        for (const wx of [-0.16, 0.16]) {
+          const mw = new THREE.Mesh(AC_GEO.wheelGeo, MAT_POOL.tireRubber);
+          mw.position.set(side * 1.35 + wx, -1.2, 0.05);
+          gearGroup.add(mw);
+        }
+      }
+      bodyPivot.add(gearGroup);
+
+      // 7. Navigation, Tail Strobe & Belly Anti-Collision Beacon Lights
+      const navL = new THREE.Mesh(GEO_POOL.navDot, MAT_POOL.navRed);
+      navL.position.set(-5.38, 0.1, -0.95);
+      const navR = new THREE.Mesh(GEO_POOL.navDot, MAT_POOL.navGreen);
+      navR.position.set(5.38, 0.1, -0.95);
+      const strobe = new THREE.Mesh(GEO_POOL.navDot, MAT_POOL.strobeWhite);
+      strobe.position.set(0, 3.18, -6.45);
+      const bellyBeacon = new THREE.Mesh(GEO_POOL.navDot, MAT_POOL.navRed);
+      bellyBeacon.scale.setScalar(0.75);
+      bellyBeacon.position.set(0, -0.72, 0.5);
+      bodyPivot.add(navL, navR, strobe, bellyBeacon);
+
+      const coneGeo = new THREE.ConeGeometry(1.7, 12, 12, 1, true);
+      coneGeo.rotateX(-Math.PI / 2);
+      const lightCone = new THREE.Mesh(coneGeo, MAT_POOL.headlightCone);
+      lightCone.position.set(0, -0.35, 11.4);
+      lightCone.visible = isNightActive;
+      bodyPivot.add(lightCone);
+
+      const label = createLabelSprite(flight);
+      root.add(label.sprite);
+
+      const hitMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(5.5, 8, 8),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      root.add(hitMesh);
+
+      return { root, bodyPivot, gearGroup, strobe, lightCone, label, hitMesh };
+    }
+
+    function buildShuttleBus() {
+      const g = new THREE.Group();
+      const b = new THREE.Mesh(GEO_POOL.busBody, MAT_POOL.busYellow);
+      b.position.y = 0.62;
+      b.castShadow = true;
+      const roofAc = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.18, 1.8), MAT_POOL.busWhite);
+      roofAc.position.set(0, 1.18, 0);
+      const w = new THREE.Mesh(GEO_POOL.busWindow, MAT_POOL.busCyan);
+      w.position.y = 0.72;
+      g.add(b, roofAc, w);
+      for (const sx of [-0.74, 0.74]) {
+        for (const sz of [-1.15, 1.15]) {
+          const wh = new THREE.Mesh(GEO_POOL.busWheel, MAT_POOL.tireRubber);
+          wh.position.set(sx, 0.22, sz);
+          g.add(wh);
+        }
+      }
+      return g;
+    }
+
+    // =========================================================================
+    // 7. ATC FINITE STATE MACHINE, MUTEX LOCKS & COLLISION AVOIDANCE
+    // =========================================================================
+    const ATC = {
+      aircraft: [],        // Active aircraft entities
+      shuttles: [],        // Remote stand shuttle buses
+      trajectories: [],    // Departure glowing 3D arc trails
+      touchdownPuffs: [],  // Landing tire smoke particles
+      spawnQueue: [],      // Throttled release queue
+      spawnedKeys: new Set(),
+
+      runwayOccupiedBy: null,
+      runwayCooldownUntil: 0, // Epoch sim seconds
+      nextQueueReleaseAt: 0,
+
+      // Easter Egg states
+      runwayClosed: false,
+      typhoonMode: false,
+      typhoonTimer: 0,
+
+      clockSec: 0,         // Monotonic internal simulation clock (seconds)
+      selectedId: null,
+      followSelected: false,
+
+      hardReset() {
+        // 1. Dispose all dynamic aircraft textures & remove meshes
+        for (const ac of this.aircraft) {
+          scene.remove(ac.mesh.root);
+          ac.mesh.label.texture.dispose();
+          ac.mesh.label.material.dispose();
+          ac.mesh.hitMesh.geometry.dispose();
+        }
+        this.aircraft.length = 0;
+
+        // 2. Remove shuttle buses
+        for (const bus of this.shuttles) {
+          worldGroup.remove(bus.mesh);
+        }
+        this.shuttles.length = 0;
+
+        // 3. Dispose trajectory geometries & materials
+        for (const tr of this.trajectories) {
+          scene.remove(tr.line);
+          tr.line.geometry.dispose();
+          tr.line.material.dispose();
+        }
+        this.trajectories.length = 0;
+
+        for (const pf of this.touchdownPuffs) {
+          scene.remove(pf.mesh);
+          pf.mesh.material.dispose();
+        }
+        this.touchdownPuffs.length = 0;
+
+        // 4. Clear runway mutex, cooldowns, queues & gate occupancy table
+        this.runwayOccupiedBy = null;
+        this.runwayCooldownUntil = 0;
+        this.spawnQueue.length = 0;
+        this.spawnedKeys.clear();
+        this.nextQueueReleaseAt = this.clockSec + 1.2;
+
+        for (const g of GATES) g.occupiedBy = null;
+
+        if (this.selectedId) {
+          this.selectedId = null;
+          this.followSelected = false;
+          document.getElementById('selected-card').classList.remove('show');
+        }
+      },
+
+      allocateGate(preferredGateStr, preferRemote = false) {
+        const clean = String(preferredGateStr || '').replace(/[^0-9]/g, '');
+        if (clean) {
+          const exact = GATES.find((g) => g.id === clean && !g.occupiedBy);
+          if (exact) return exact;
+        }
+        // If gate >= 6 requested or overflow, prefer remote stands
+        const num = Number(clean);
+        const wantRemote = preferRemote || (num >= 6);
+        const poolPrimary = GATES.filter((g) => !g.occupiedBy && g.isRemote === wantRemote);
+        if (poolPrimary.length > 0) {
+          return poolPrimary[Math.floor(Math.random() * poolPrimary.length)];
+        }
+        const anyFree = GATES.find((g) => !g.occupiedBy);
+        if (anyFree) return anyFree;
+
+        // Evict oldest parked static aircraft if all 16 stands full
+        const oldestParked = this.aircraft.find((a) => a.phase === 'PARKED' && a.parkTimer > 12);
+        if (oldestParked) {
+          const freed = oldestParked.gateObj;
+          this.removeAircraft(oldestParked);
+          return freed;
+        }
+        return null;
+      },
+
+      spawnShuttleForGate(gateObj) {
+        if (!gateObj || !gateObj.isRemote) return;
+        const mesh = buildShuttleBus();
+        const startPos = new THREE.Vector3(-47, 1.44, gateObj.z > 0 ? 54 : -54);
+        const endPos = new THREE.Vector3(gateObj.x - 3.2, 1.44, gateObj.z + 2.4);
+        mesh.position.copy(startPos);
+        worldGroup.add(mesh);
+        this.shuttles.push({ mesh, startPos, endPos, t: 0, dir: 1, hold: 0 });
+      },
+
+      spawnAircraft(flightRecord, initialMode = 'ACTIVE') {
+        // initialMode: 'STATIC_GATE' (parked/boarding at gate), 'DEPART_NOW', 'ARRIVE_NOW'
+        const isDep = flightRecord.direction === 'DEP';
+        const gateNum = Number(String(flightRecord.gate || '').replace(/[^0-9]/g, ''));
+        const gateObj = this.allocateGate(flightRecord.gate, gateNum >= 6);
+        if (!gateObj && isDep) return null;
+
+        const flight = {
+          ...flightRecord,
+          assignedGate: gateObj ? gateObj.id : (flightRecord.gate || 'R'),
+        };
+
+        const mesh = buildAircraftMesh(flight);
+        const id = `${flight.key}_${Math.random().toString(36).slice(2, 6)}`;
+        mesh.hitMesh.userData = { aircraftId: id };
+
+        const ac = {
+          id,
+          flight,
+          mesh,
+          gateObj,
+          phase: 'PARKED',
+          waypoints: [],
+          wpIdx: 0,
+          speed: 0,
+          parkTimer: 0,
+          holdTimer: 0,
+          departDelay: 0,
+          climbAzimuth: getCityAzimuthRad(flight.city),
+          trailPoints: [],
+          trailLine: null,
+          goAroundDone: false,
+        };
+
+        if (gateObj) gateObj.occupiedBy = ac.id;
+
+        const GROUND_Y = 2.84;
+        if (initialMode === 'STATIC_GATE') {
+          ac.phase = isDep ? 'AT_GATE' : 'PARKED';
+          ac.departDelay = isDep ? 6 + Math.random() * 22 : 9999;
+          mesh.root.position.set(gateObj.x, GROUND_Y, gateObj.z);
+          mesh.root.rotation.y = gateObj.heading;
+          if (gateObj.isRemote) this.spawnShuttleForGate(gateObj);
+        } else if (isDep) {
+          // Spawn at assigned gate, shortly pushback -> South Bridge -> RWY 34
+          ac.phase = 'AT_GATE';
+          ac.departDelay = 2.0 + Math.random() * 3.5;
+          mesh.root.position.set(gateObj.x, GROUND_Y, gateObj.z);
+          mesh.root.rotation.y = gateObj.heading;
+          if (gateObj.isRemote) this.spawnShuttleForGate(gateObj);
+        } else {
+          // Arrival on Final Approach RWY 34 (from South +Z heading North -Z)
+          ac.phase = 'APPROACH';
+          mesh.root.position.set(RWY_X, 46, 355);
+          mesh.root.rotation.y = Math.PI; // Facing -Z (North)
+        }
+
+        scene.add(mesh.root);
+        this.aircraft.push(ac);
+        this.spawnedKeys.add(flight.key);
+        return ac;
+      },
+
+      removeAircraft(ac) {
+        if (this.runwayOccupiedBy === ac.id) {
+          this.runwayOccupiedBy = null;
+          this.runwayCooldownUntil = this.clockSec + 6.0;
+        }
+        if (ac.gateObj && ac.gateObj.occupiedBy === ac.id) {
+          ac.gateObj.occupiedBy = null;
+        }
+        if (this.selectedId === ac.id) {
+          this.selectedId = null;
+          this.followSelected = false;
+          document.getElementById('selected-card').classList.remove('show');
+        }
+        scene.remove(ac.mesh.root);
+        ac.mesh.label.texture.dispose();
+        ac.mesh.label.material.dispose();
+        ac.mesh.hitMesh.geometry.dispose();
+        const idx = this.aircraft.indexOf(ac);
+        if (idx !== -1) this.aircraft.splice(idx, 1);
+      },
+
+      hasShortFinalTraffic(excludeId = null) {
+        return this.aircraft.some(
+          (a) => a.id !== excludeId && a.phase === 'APPROACH' && a.mesh.root.position.z < 245
+        );
+      },
+
+      spawnTouchdownSmoke(x, z) {
+        for (let i = 0; i < 5; i++) {
+          const mat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9, transparent: true, opacity: 0.75 });
+          const puff = new THREE.Mesh(GEO_POOL.navDot, mat);
+          puff.position.set(x + (Math.random() - 0.5) * 2.2, 1.6, z + (Math.random() - 0.5) * 3);
+          puff.scale.setScalar(2.2);
+          scene.add(puff);
+          this.touchdownPuffs.push({ mesh: puff, life: 1.0 });
+        }
+      },
+
+      triggerGoAround(ac) {
+        ac.phase = 'GO_AROUND';
+        ac.goAroundDone = true;
+        if (this.runwayOccupiedBy === ac.id) {
+          this.runwayOccupiedBy = null;
+        }
+      },
+
+      // Check distance to nearest aircraft ahead along movement direction (< 22 units deceleration/stop)
+      computeSpacingFactor(ac, forwardDir) {
+        let minAheadDist = Infinity;
+        const pos = ac.mesh.root.position;
+        for (const other of this.aircraft) {
+          if (other.id === ac.id) continue;
+          if (other.mesh.root.position.y > 6) continue; // Ignore airborne
+          if (other.phase === 'AT_GATE' || other.phase === 'PARKED') continue;
+
+          const toOther = _v1.subVectors(other.mesh.root.position, pos);
+          const dist = toOther.length();
+          if (dist > 25 || dist < 0.01) continue;
+          const forwardProj = toOther.dot(forwardDir);
+          if (forwardProj <= 0) continue; // Behind us
+          const lateralSq = dist * dist - forwardProj * forwardProj;
+          if (lateralSq < 36) { // Within 6 units lateral corridor
+            if (dist < minAheadDist) minAheadDist = dist;
+          }
+        }
+        if (minAheadDist < 14.5) return 0; // Full stop
+        if (minAheadDist < 22.0) return (minAheadDist - 14.5) / 7.5; // Smooth decelerate
+        return 1.0;
+      },
+
+      stepWaypointTaxi(ac, baseSpeed, dt) {
+        if (ac.wpIdx >= ac.waypoints.length) return true;
+        const target = ac.waypoints[ac.wpIdx];
+        const pos = ac.mesh.root.position;
+        _v2.subVectors(target, pos);
+        _v2.y = 0;
+        const dist = _v2.length();
+        if (dist < 1.3) {
+          ac.wpIdx++;
+          return ac.wpIdx >= ac.waypoints.length;
+        }
+        _v2.normalize();
+        const spacing = this.computeSpacingFactor(ac, _v2);
+        const moveStep = Math.min(dist, baseSpeed * spacing * dt);
+        pos.addScaledVector(_v2, moveStep);
+
+        if (moveStep > 0.001) {
+          const desiredYaw = Math.atan2(_v2.x, _v2.z);
+          let diff = desiredYaw - ac.mesh.root.rotation.y;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          ac.mesh.root.rotation.y += diff * Math.min(1, dt * 4.5);
+        }
+        return false;
+      },
+
+      update(dt, animMultiplier = 1.0) {
+        this.clockSec += dt;
+        const simDt = dt * animMultiplier;
+
+        // Release throttled queue aircraft
+        if (this.spawnQueue.length > 0 && this.clockSec >= this.nextQueueReleaseAt) {
+          if (this.aircraft.length < 15) {
+            const job = this.spawnQueue.shift();
+            // Prevent arrival wave collision on final approach
+            const approachTooClose =
+              job.flight.direction === 'ARR' &&
+              this.aircraft.some((a) => a.phase === 'APPROACH' && a.mesh.root.position.z > 275);
+            if (approachTooClose) {
+              this.spawnQueue.unshift(job);
+              this.nextQueueReleaseAt = this.clockSec + 4.0;
+            } else {
+              this.spawnAircraft(job.flight, job.mode);
+              const baseGap = currentMode === 'REPLAY' ? Math.max(2.6, 14 / animMultiplier) : (16 + Math.random() * 8);
+              this.nextQueueReleaseAt = this.clockSec + baseGap;
+            }
+          }
+        }
+
+        // Typhoon mode countdown
+        if (this.typhoonMode) {
+          this.typhoonTimer -= dt;
+          if (this.typhoonTimer <= 0) {
+            setTyphoonMode(false);
+          }
+        }
+
+        // Update each active aircraft FSM
+        for (let i = this.aircraft.length - 1; i >= 0; i--) {
+          const ac = this.aircraft[i];
+          const pos = ac.mesh.root.position;
+          ac.mesh.lightCone.visible = isNightActive && pos.y < 32;
+          ac.mesh.strobe.visible = Math.sin(this.clockSec * 9 + i) > 0.55;
+          if (ac.mesh.gearGroup) ac.mesh.gearGroup.visible = pos.y < 9.5;
+
+          switch (ac.phase) {
+            case 'AT_GATE': {
+              ac.departDelay -= simDt;
+              if (ac.departDelay <= 0) {
+                ac.phase = 'PUSHBACK';
+                ac.holdTimer = 0;
+              }
+              break;
+            }
+
+            case 'PUSHBACK': {
+              // Back out eastwards from gate to apron spine X = -6, then nose south (+Z)
+              pos.x += 5.0 * simDt;
+              ac.mesh.root.rotation.y = THREE.MathUtils.lerp(ac.mesh.root.rotation.y, 0, simDt * 1.4);
+              if (pos.x >= -6) {
+                pos.x = -6;
+                ac.mesh.root.rotation.y = 0; // Facing South (+Z)
+                if (ac.gateObj && ac.gateObj.occupiedBy === ac.id) {
+                  ac.gateObj.occupiedBy = null;
+                }
+                ac.phase = 'TAXI_OUT_BRIDGE';
+                ac.waypoints = [
+                  new THREE.Vector3(-4, 2.84, S_BRIDGE_Z),
+                  new THREE.Vector3(78, 2.84, S_BRIDGE_Z),
+                  new THREE.Vector3(RWY_TAXI_X, 2.84, 142),
+                ];
+                ac.wpIdx = 0;
+              }
+              break;
+            }
+
+            case 'TAXI_OUT_BRIDGE': {
+              const arrivedHold = this.stepWaypointTaxi(ac, 14.5, simDt);
+              if (arrivedHold) {
+                ac.phase = 'HOLD_SHORT';
+              }
+              break;
+            }
+
+            case 'HOLD_SHORT': {
+              // Mutex check: Runway clear, 6s wake turbulence cooldown elapsed, NOTAM open, no short final arrival
+              const rwyFree =
+                this.runwayOccupiedBy === null &&
+                this.clockSec >= this.runwayCooldownUntil &&
+                !this.runwayClosed &&
+                !this.hasShortFinalTraffic();
+
+              if (rwyFree) {
+                this.runwayOccupiedBy = ac.id;
+                ac.phase = 'LINE_UP';
+                ac.waypoints = [new THREE.Vector3(RWY_X, 2.84, 146)];
+                ac.wpIdx = 0;
+              }
+              break;
+            }
+
+            case 'LINE_UP': {
+              const lined = this.stepWaypointTaxi(ac, 9.5, simDt);
+              if (lined) {
+                // Align nose strictly North (-Z => rotation.y = PI)
+                let diff = Math.PI - ac.mesh.root.rotation.y;
+                while (diff > Math.PI) diff -= Math.PI * 2;
+                while (diff < -Math.PI) diff += Math.PI * 2;
+                if (Math.abs(diff) > 0.06) {
+                  ac.mesh.root.rotation.y += diff * Math.min(1, simDt * 5);
+                } else {
+                  ac.mesh.root.rotation.y = Math.PI;
+                  ac.phase = 'TAKEOFF_ROLL';
+                  ac.speed = 8;
+                }
+              }
+              break;
+            }
+
+            case 'TAKEOFF_ROLL': {
+              if (this.runwayClosed && ac.speed < 26) {
+                // Reject takeoff safely if NOTAM triggered at low speed
+                ac.speed = Math.max(0, ac.speed - 25 * simDt);
+                break;
+              }
+              ac.speed = Math.min(62, ac.speed + 22 * simDt);
+              pos.z -= ac.speed * simDt;
+              if (pos.z < 5) {
+                ac.mesh.bodyPivot.rotation.x = THREE.MathUtils.lerp(ac.mesh.bodyPivot.rotation.x, 0.19, simDt * 3);
+              }
+              if (pos.z <= -30) {
+                ac.phase = 'CLIMB_OUT';
+                ac.trailPoints = [pos.clone()];
+                const lineMat = new THREE.LineBasicMaterial({
+                  color: getAirlineStyle(ac.flight.airline_code).tail,
+                  transparent: true,
+                  opacity: 0.85,
+                });
+                const lineGeo = new THREE.BufferGeometry().setFromPoints([pos.clone(), pos.clone()]);
+                const line = new THREE.Line(lineGeo, lineMat);
+                scene.add(line);
+                ac.trailLine = line;
+                this.trajectories.push({ line, age: 0, active: true });
+              }
+              break;
+            }
+
+            case 'CLIMB_OUT': {
+              // Release runway lock with 6s wake separation once crossing North threshold
+              if (this.runwayOccupiedBy === ac.id && pos.z < -155) {
+                this.runwayOccupiedBy = null;
+                this.runwayCooldownUntil = this.clockSec + 6.0;
+              }
+
+              // Smooth turn toward real destination city azimuth
+              // Note: North (-Z) corresponds to yaw = PI in Three.js (+Z forward convention)
+              const targetYaw = Math.PI - ac.climbAzimuth;
+              let diff = targetYaw - ac.mesh.root.rotation.y;
+              while (diff > Math.PI) diff -= Math.PI * 2;
+              while (diff < -Math.PI) diff += Math.PI * 2;
+
+              if (pos.y > 14) {
+                ac.mesh.root.rotation.y += diff * Math.min(1, simDt * 0.75);
+                ac.mesh.bodyPivot.rotation.z = THREE.MathUtils.clamp(-diff * 0.45, -0.35, 0.35);
+              }
+              ac.mesh.bodyPivot.rotation.x = 0.17;
+
+              const climbSpd = 56;
+              pos.x += Math.sin(ac.mesh.root.rotation.y) * climbSpd * simDt;
+              pos.z += Math.cos(ac.mesh.root.rotation.y) * climbSpd * simDt;
+              pos.y += 13.5 * simDt;
+
+              if (ac.trailLine) {
+                const lastPt = ac.trailPoints[ac.trailPoints.length - 1];
+                if (!lastPt || lastPt.distanceToSquared(pos) > 36) {
+                  ac.trailPoints.push(pos.clone());
+                  ac.trailLine.geometry.dispose();
+                  ac.trailLine.geometry = new THREE.BufferGeometry().setFromPoints(ac.trailPoints);
+                }
+              }
+
+              if (pos.y > 145 || pos.length() > 540) {
+                const trObj = this.trajectories.find((t) => t.line === ac.trailLine);
+                if (trObj) trObj.active = false;
+                this.removeAircraft(ac);
+              }
+              break;
+            }
+
+            case 'APPROACH': {
+              // Descend along glide slope from Z=355 (Y=46) toward touchdown Z=138 (Y=2.84)
+              const approachSpd = 44;
+              pos.z -= approachSpd * simDt;
+              const glideRatio = THREE.MathUtils.clamp((pos.z - 138) / (355 - 138), 0, 1);
+              pos.y = 2.84 + glideRatio * 43.16;
+              ac.mesh.bodyPivot.rotation.x = 0.05;
+
+              // Typhoon Signal No. 8 Crosswind Crab Angle & Wing Rock
+              if (this.typhoonMode) {
+                ac.mesh.bodyPivot.rotation.y = 0.25 + Math.sin(this.clockSec * 3.5) * 0.05;
+                ac.mesh.bodyPivot.rotation.z = Math.sin(this.clockSec * 4.2) * 0.16;
+                pos.x = RWY_X + Math.sin(this.clockSec * 2.1) * 2.2;
+              } else {
+                ac.mesh.bodyPivot.rotation.y = THREE.MathUtils.lerp(ac.mesh.bodyPivot.rotation.y, 0, simDt * 3);
+                ac.mesh.bodyPivot.rotation.z = THREE.MathUtils.lerp(ac.mesh.bodyPivot.rotation.z, 0, simDt * 3);
+                pos.x = RWY_X;
+              }
+
+              // Decision Height check at Z = 178: Go-Around if NOTAM closed, Typhoon 8 active, or Runway occupied!
+              if (pos.z <= 182 && pos.z >= 152) {
+                const conflict =
+                  this.runwayClosed ||
+                  this.typhoonMode ||
+                  (this.runwayOccupiedBy !== null && this.runwayOccupiedBy !== ac.id);
+                if (conflict) {
+                  this.triggerGoAround(ac);
+                  break;
+                } else if (this.runwayOccupiedBy === null) {
+                  this.runwayOccupiedBy = ac.id;
+                }
+              }
+
+              if (pos.z <= 138) {
+                pos.y = 2.84;
+                pos.x = RWY_X;
+                ac.mesh.bodyPivot.rotation.set(0, 0, 0);
+                this.runwayOccupiedBy = ac.id;
+                ac.phase = 'LANDING_ROLL';
+                ac.speed = 44;
+                this.spawnTouchdownSmoke(RWY_X, 136);
+              }
+              break;
+            }
+
+            case 'GO_AROUND': {
+              // Full power climb out + crab straighten, circle away cleanly
+              ac.mesh.bodyPivot.rotation.x = THREE.MathUtils.lerp(ac.mesh.bodyPivot.rotation.x, 0.2, simDt * 3);
+              ac.mesh.bodyPivot.rotation.y = THREE.MathUtils.lerp(ac.mesh.bodyPivot.rotation.y, 0, simDt * 2);
+              ac.mesh.bodyPivot.rotation.z = THREE.MathUtils.lerp(ac.mesh.bodyPivot.rotation.z, 0.22, simDt * 2);
+              pos.z -= 52 * simDt;
+              pos.y += 15 * simDt;
+              if (pos.z < -40) {
+                pos.x += 18 * simDt;
+                ac.mesh.root.rotation.y -= 0.35 * simDt;
+              }
+              if (pos.y > 135 || pos.length() > 480) {
+                this.removeAircraft(ac);
+              }
+              break;
+            }
+
+            case 'LANDING_ROLL': {
+              // Decelerate smoothly northward to North Rapid Exit Z = -95
+              const distToExit = pos.z - N_BRIDGE_Z;
+              const targetSpd = distToExit > 65 ? 32 : Math.max(12, distToExit * 0.45);
+              ac.speed = THREE.MathUtils.lerp(ac.speed, targetSpd, simDt * 2.4);
+              pos.z -= ac.speed * simDt;
+
+              if (pos.z <= N_BRIDGE_Z) {
+                pos.z = N_BRIDGE_Z;
+                // Release runway mutex with 6s wake separation once turning onto North exit
+                if (this.runwayOccupiedBy === ac.id) {
+                  this.runwayOccupiedBy = null;
+                  this.runwayCooldownUntil = this.clockSec + 6.0;
+                }
+                if (!ac.gateObj) {
+                  ac.gateObj = this.allocateGate(ac.flight.gate, false);
+                  if (ac.gateObj) {
+                    ac.gateObj.occupiedBy = ac.id;
+                    ac.flight.assignedGate = ac.gateObj.id;
+                  }
+                }
+                const g = ac.gateObj || GATES[0];
+                ac.phase = 'TAXI_IN_BRIDGE';
+                ac.waypoints = [
+                  new THREE.Vector3(RWY_TAXI_X, 2.84, N_BRIDGE_Z),
+                  new THREE.Vector3(-4, 2.84, N_BRIDGE_Z),
+                  new THREE.Vector3(-4, 2.84, g.z),
+                  new THREE.Vector3(g.x, 2.84, g.z),
+                ];
+                ac.wpIdx = 0;
+              }
+              break;
+            }
+
+            case 'TAXI_IN_BRIDGE': {
+              const docked = this.stepWaypointTaxi(ac, 14.5, simDt);
+              if (docked) {
+                ac.mesh.root.rotation.y = ac.gateObj ? ac.gateObj.heading : -Math.PI / 2;
+                ac.phase = 'PARKED';
+                ac.parkTimer = 0;
+                if (ac.gateObj && ac.gateObj.isRemote) {
+                  this.spawnShuttleForGate(ac.gateObj);
+                }
+              }
+              break;
+            }
+
+            case 'PARKED': {
+              ac.parkTimer += simDt;
+              if (ac.parkTimer > 55) {
+                this.removeAircraft(ac);
+              }
+              break;
+            }
+          }
+        }
+
+        // Update Shuttle Buses on Remote Stands
+        for (let i = this.shuttles.length - 1; i >= 0; i--) {
+          const b = this.shuttles[i];
+          if (b.hold > 0) {
+            b.hold -= simDt;
+            continue;
+          }
+          b.t += b.dir * 0.22 * simDt;
+          if (b.t >= 1) {
+            b.t = 1;
+            b.dir = -1;
+            b.hold = 5.0;
+          } else if (b.t <= 0) {
+            worldGroup.remove(b.mesh);
+            this.shuttles.splice(i, 1);
+            continue;
+          }
+          b.mesh.position.lerpVectors(b.startPos, b.endPos, b.t);
+          const lookTarget = b.dir > 0 ? b.endPos : b.startPos;
+          b.mesh.lookAt(lookTarget.x, b.mesh.position.y, lookTarget.z);
+        }
+
+        // Fade out completed departure trajectory arcs
+        for (let i = this.trajectories.length - 1; i >= 0; i--) {
+          const tr = this.trajectories[i];
+          if (!tr.active) {
+            tr.age += dt;
+            tr.line.material.opacity = Math.max(0, 0.85 - tr.age * 0.08);
+            if (tr.line.material.opacity <= 0.02) {
+              scene.remove(tr.line);
+              tr.line.geometry.dispose();
+              tr.line.material.dispose();
+              this.trajectories.splice(i, 1);
+            }
+          }
+        }
+
+        // Fade touchdown tire smoke
+        for (let i = this.touchdownPuffs.length - 1; i >= 0; i--) {
+          const p = this.touchdownPuffs[i];
+          p.life -= dt * 0.9;
+          p.mesh.scale.addScalar(dt * 4);
+          p.mesh.position.y += dt * 1.4;
+          p.mesh.material.opacity = Math.max(0, p.life * 0.7);
+          if (p.life <= 0) {
+            scene.remove(p.mesh);
+            p.mesh.material.dispose();
+            this.touchdownPuffs.splice(i, 1);
+          }
+        }
+      },
+    };
+
+    const _v1 = new THREE.Vector3();
+    const _v2 = new THREE.Vector3();
+
+    // =========================================================================
+    // 8. DATA LOADER & THREE TIME MODES (LIVE / REPLAY / SIM)
+    // =========================================================================
+    let rawDataset = null;
+    let modeOverride = 'AUTO'; // 'AUTO' | 'LIVE' | 'REPLAY' | 'SIM'
+    let currentMode = 'LIVE';
+    let selectedOpDate = '';
+    let fidsFilter = 'ALL';
+
+    // Replay state
+    let replayPlaying = true;
+    let replaySpeed = 10; // 1 | 10 | 30
+    let replayMinuteOffset = 120; // 0..1200 => 06:00 to 02:00 (+1d)
+    let simNextSpawnAt = 0;
+    let simCounter = 100;
+
+    function resolveCandidateDataUrls() {
+      const urls = [];
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('data')) urls.push(params.get('data'));
+
+      const minuteBucket = Math.floor(Date.now() / 60000);
+      // 1. Local / same-origin JSON first (supports local dev & custom deployments)
+      urls.push(`./today_flights.json?m=${minuteBucket}`);
+
+      // 2. Auto-derive GitHub Raw URL for isolated 'data' branch when hosted on *.github.io
+      const host = window.location.hostname;
+      if (host.endsWith('.github.io')) {
+        const owner = host.replace('.github.io', '');
+        const segs = window.location.pathname.split('/').filter(Boolean);
+        if (segs.length > 0) {
+          const repo = segs[0];
+          urls.push(`https://raw.githubusercontent.com/${owner}/${repo}/data/today_flights.json?m=${minuteBucket}`);
+        }
+      }
+      return urls;
+    }
+
+    async function fetchFlightDataset() {
+      const urls = resolveCandidateDataUrls();
+      for (const url of urls) {
+        try {
+          // Simple GET with no custom headers to avoid CORS preflight rejection on raw.githubusercontent.com
+          const res = await fetch(url);
+          if (!res.ok) continue;
+          const json = await res.json();
+          if (json && Array.isArray(json.flights)) {
+            return { json, sourceUrl: url.split('?')[0] };
+          }
+        } catch (_) {
+          // Try next candidate
+        }
+      }
+      return null;
+    }
+
+    function getOpDateBuckets() {
+      if (!rawDataset || !Array.isArray(rawDataset.flights)) return {};
+      const buckets = {};
+      for (const f of rawDataset.flights) {
+        const od = f.op_date || f.flight_date;
+        if (!buckets[od]) buckets[od] = [];
+        buckets[od].push(f);
+      }
+      return buckets;
+    }
+
+    function getActiveBucketFlights() {
+      const buckets = getOpDateBuckets();
+      return buckets[selectedOpDate] || [];
+    }
+
+    function evaluateAutoMode() {
+      const now = Date.now();
+      const { hour, minute } = getMacauDateParts(now);
+      const hm = hour + minute / 60;
+      const isDaytime = hm >= 6.0 || hm < 1.5;
+
+      if (!rawDataset || !Array.isArray(rawDataset.flights) || rawDataset.flights.length === 0) {
+        return { mode: 'SIM', reason: '未偵測到真實航班 JSON，已降級本地隨機模擬' };
+      }
+
+      const ageMs = now - (rawDataset.generated_ts || 0);
+      if (isDaytime && rawDataset.generated_ts && ageMs > 2 * 3600 * 1000) {
+        return { mode: 'SIM', reason: '日間資料逾 2 小時未更新，已自動切換 SIM 備援模擬' };
+      }
+
+      // Check active non-cancelled flights within [Now - 60m, Now + 30m]
+      const hasActiveWindow = rawDataset.flights.some(
+        (f) => f.status_type !== 'CANCELLED' && f.event_ts >= now - 60 * 60_000 && f.event_ts <= now + 30 * 60_000
+      );
+
+      if (!isDaytime && !hasActiveWindow) {
+        return { mode: 'REPLAY', reason: '深夜休眠時段（逾 01:30 無活躍航班），自動播放營運日縮時回放' };
+      }
+      return { mode: 'LIVE', reason: `資料源同步正常（官方更新 ${rawDataset.official_updated_at || '即時'}）` };
+    }
+
+    function populateLiveSnapshot() {
+      ATC.hardReset();
+      const now = Date.now();
+      const flights = getActiveBucketFlights().filter((f) => f.status_type !== 'CANCELLED');
+
+      // 1. Landed [Now - 45m, Now - 12m]: place up to 5 static turnaround aircraft at stands
+      const recentLanded = flights.filter(
+        (f) => f.direction === 'ARR' && f.status_type === 'LANDED' && f.event_ts >= now - 45 * 60_000 && f.event_ts < now - 12 * 60_000
+      );
+      recentLanded.slice(-5).forEach((f) => ATC.spawnAircraft(f, 'STATIC_GATE'));
+
+      // 2. Upcoming / Boarding departures [Now - 10m, Now + 30m]: stage at gates & queue throttled release
+      const activeWindow = flights.filter(
+        (f) => f.event_ts >= now - 60 * 60_000 && f.event_ts <= now + 30 * 60_000 && !ATC.spawnedKeys.has(f.key)
+      );
+
+      for (const f of activeWindow) {
+        if (f.direction === 'DEP' && f.status_type === 'DEPARTED' && f.event_ts < now - 20 * 60_000) {
+          continue; // Departed >20m ago: show on FIDS only, don't re-takeoff
+        }
+        ATC.spawnQueue.push({ flight: f, mode: 'ACTIVE' });
+      }
+
+      // 3. Off-peak / Overnight apron realism: if 0 active movements right now, park 5 real overnight/base aircraft at stands
+      if (ATC.aircraft.length === 0 && ATC.spawnQueue.length === 0 && flights.length > 0) {
+        const landedPool = flights.filter((f) => f.direction === 'ARR' && f.status_type === 'LANDED').slice(-5);
+        const overnightPool = landedPool.length > 0 ? landedPool : flights.slice(0, 5);
+        overnightPool.forEach((f) => ATC.spawnAircraft(f, 'STATIC_GATE'));
+      }
+    }
+
+    function jumpReplayToOffset(minuteOffset) {
+      replayMinuteOffset = THREE.MathUtils.clamp(minuteOffset, 0, 1200);
+      document.getElementById('replay-slider').value = String(Math.round(replayMinuteOffset));
+      ATC.hardReset();
+
+      const startEpoch = opDateStartEpoch(selectedOpDate);
+      const snapTs = startEpoch + replayMinuteOffset * 60_000;
+      const flights = getActiveBucketFlights().filter((f) => f.status_type !== 'CANCELLED');
+
+      // Pre-populate up to 5 aircraft parked around snapshot timestamp [-35m, -5m]
+      const parked = flights.filter((f) => f.event_ts >= snapTs - 35 * 60_000 && f.event_ts < snapTs - 4 * 60_000);
+      parked.slice(-5).forEach((f) => {
+        ATC.spawnAircraft(f, 'STATIC_GATE');
+      });
+
+      // Mark earlier flights as already processed so replay advances cleanly from snapTs - 4m forward
+      for (const f of flights) {
+        if (f.event_ts < snapTs - 4 * 60_000) {
+          ATC.spawnedKeys.add(f.key);
+        }
+      }
+      updateReplayClockLabel();
+      renderFidsList();
+    }
+
+    function updateReplayClockLabel() {
+      const startEpoch = opDateStartEpoch(selectedOpDate || computeOpDate());
+      const curTs = startEpoch + replayMinuteOffset * 60_000;
+      const parts = getMacauDateParts(curTs);
+      document.getElementById('replay-time-label').textContent = `${parts.dateStr} ${parts.hhmm}`;
+    }
+
+    function switchOperationalMode(targetMode, reasonText = '') {
+      currentMode = targetMode;
+
+      const badge = document.getElementById('mode-badge');
+      const badgeTxt = document.getElementById('mode-badge-text');
+      badge.className = `mode-Badge mode-${targetMode}`;
+      badgeTxt.textContent =
+        targetMode === 'LIVE' ? 'LIVE 準即時' : targetMode === 'REPLAY' ? 'REPLAY 當日回放' : 'SIM 備援模擬';
+
+      document.getElementById('replay-bar').classList.toggle('show', targetMode === 'REPLAY');
+      if (reasonText) {
+        document.getElementById('sub-source-info').textContent = reasonText;
+      }
+
+      ['AUTO', 'LIVE', 'REPLAY', 'SIM'].forEach((m) => {
+        document.getElementById(`btn-mode-${m.toLowerCase()}`).classList.toggle('active', modeOverride === m);
+      });
+
+      if (targetMode === 'LIVE') {
+        populateLiveSnapshot();
+      } else if (targetMode === 'REPLAY') {
+        // Smart start: jump 5 mins before first flight in selected op_date bucket so user never stares at empty 06:00 runway
+        const flights = getActiveBucketFlights().filter((f) => f.status_type !== 'CANCELLED');
+        let startMin = 120;
+        if (flights.length > 0) {
+          const firstOffset = Math.floor((flights[0].event_ts - opDateStartEpoch(selectedOpDate)) / 60_000) - 4;
+          startMin = THREE.MathUtils.clamp(firstOffset, 0, 1180);
+        }
+        jumpReplayToOffset(startMin);
+      } else {
+        // SIM Mode
+        ATC.hardReset();
+        for (let k = 0; k < 4; k++) {
+          const tpl = SIM_TEMPLATES[k % SIM_TEMPLATES.length];
+          ATC.spawnAircraft(
+            {
+              key: `SIM_INIT_${k}`,
+              flight_no: tpl.flight_no,
+              direction: k % 2 === 0 ? 'DEP' : 'ARR',
+              airline_code: tpl.airline_code,
+              airline_name: tpl.airline_name,
+              city: tpl.city,
+              gate: tpl.gate,
+              sched_time: '12:00',
+              actual_time: '',
+              status_type: 'BOARDING',
+              status_raw: '模擬作業中',
+            },
+            k < 2 ? 'STATIC_GATE' : 'ACTIVE'
+          );
+        }
+        simNextSpawnAt = ATC.clockSec + 6;
+      }
+      renderFidsList();
+    }
+
+    async function loadAndSyncData(isInitial = false) {
+      const result = await fetchFlightDataset();
+      if (result) {
+        rawDataset = result.json;
+        // Update Weather HUD
+        if (rawDataset.weather) {
+          document.getElementById('weather-cond').textContent = `⛅ ${rawDataset.weather.condition || '局部多雲'}`;
+          document.getElementById('weather-temp').textContent = rawDataset.weather.temp || '--°C';
+          document.getElementById('weather-hum').textContent = rawDataset.weather.humidity || '--%';
+        }
+
+        // Populate op_date selector
+        const buckets = getOpDateBuckets();
+        const opDates = Object.keys(buckets).sort();
+        const sel = document.getElementById('opdate-select');
+        const prevChoice = selectedOpDate;
+        const preferred =
+          buckets[rawDataset.current_op_date] ? rawDataset.current_op_date : opDates[opDates.length - 1] || computeOpDate();
+        selectedOpDate = buckets[prevChoice] ? prevChoice : preferred;
+
+        sel.innerHTML = '';
+        for (const od of opDates) {
+          const opt = document.createElement('option');
+          opt.value = od;
+          opt.textContent = `${od} (${buckets[od].length}班)`;
+          if (od === selectedOpDate) opt.selected = true;
+          sel.appendChild(opt);
+        }
+      } else if (!selectedOpDate) {
+        selectedOpDate = computeOpDate();
+      }
+
+      const autoEval = evaluateAutoMode();
+      const desired = modeOverride === 'AUTO' ? autoEval.mode : modeOverride;
+
+      if (isInitial || desired !== currentMode) {
+        switchOperationalMode(desired, autoEval.reason);
+      } else if (currentMode === 'LIVE' && rawDataset) {
+        // Incremental LIVE queue top-up without wiping in-flight 3D planes
+        const now = Date.now();
+        const flights = getActiveBucketFlights().filter((f) => f.status_type !== 'CANCELLED');
+        for (const f of flights) {
+          if (
+            !ATC.spawnedKeys.has(f.key) &&
+            !ATC.spawnQueue.some((q) => q.flight.key === f.key) &&
+            f.event_ts >= now - 25 * 60_000 &&
+            f.event_ts <= now + 30 * 60_000
+          ) {
+            ATC.spawnQueue.push({ flight: f, mode: 'ACTIVE' });
+          }
+        }
+        renderFidsList();
+      }
+    }
+
+    // =========================================================================
+    // 9. FIDS BOARD, 2D RADAR & SELECTED AIRCRAFT HUD
+    // =========================================================================
+    function renderFidsList() {
+      const listEl = document.getElementById('fids-list');
+      document.getElementById('fids-opdate-label').textContent = selectedOpDate ? `· ${selectedOpDate}` : '';
+
+      let flights = [];
+      if (currentMode === 'SIM' && (!rawDataset || getActiveBucketFlights().length === 0)) {
+        flights = ATC.aircraft.map((a) => a.flight);
+      } else {
+        flights = getActiveBucketFlights();
+      }
+
+      document.getElementById('total-flight-count').textContent = String(flights.length);
+
+      const filtered = flights.filter((f) => fidsFilter === 'ALL' || f.direction === fidsFilter);
+      listEl.innerHTML = '';
+
+      const activeFlightKeys = new Set(ATC.aircraft.map((a) => a.flight.key));
+      const selAc = ATC.aircraft.find((a) => a.id === ATC.selectedId);
+
+      for (const f of filtered) {
+        const row = document.createElement('div');
+        const is3d = activeFlightKeys.has(f.key);
+        const isSel = selAc && selAc.flight.key === f.key;
+        row.className = `fids-row ${is3d ? 'active-3d' : ''} ${isSel ? 'selected' : ''} ${f.status_type === 'CANCELLED' ? 'cancelled' : ''}`;
+
+        const dirArrow = f.direction === 'DEP' ? '🛫' : '🛬';
+        const liveAc = ATC.aircraft.find((a) => a.flight.key === f.key);
+        const gateLabel = liveAc?.flight.assignedGate ? `G${liveAc.flight.assignedGate}` : (f.gate ? `G${f.gate}` : '-');
+        const stText = f.status_raw || f.status_type;
+
+        row.innerHTML = `
+          <span class="fids-time">${f.sched_time || '--:--'}</span>
+          <span class="fids-fno">${dirArrow}${f.flight_no}</span>
+          <span class="fids-city" title="${f.airline_name} · ${f.city}">${f.city}</span>
+          <span class="fids-gate">${gateLabel}</span>
+          <span class="fids-status st-${f.status_type}">${stText}</span>
+        `;
+
+        row.addEventListener('click', () => {
+          let targetAc = ATC.aircraft.find((a) => a.flight.key === f.key);
+          if (!targetAc && f.status_type !== 'CANCELLED') {
+            targetAc = ATC.spawnAircraft(f, 'ACTIVE');
+            renderFidsList();
+          }
+          if (targetAc) {
+            selectAircraft(targetAc.id, true);
+          }
+        });
+        listEl.appendChild(row);
+      }
+    }
+
+    function selectAircraft(acId, focusCam = false) {
+      const ac = ATC.aircraft.find((a) => a.id === acId);
+      if (!ac) return;
+      ATC.selectedId = acId;
+      if (focusCam) ATC.followSelected = true;
+      document.getElementById('selected-card').classList.add('show');
+      updateSelectedCard(ac);
+      renderFidsList();
+    }
+
+    function updateSelectedCard(ac) {
+      const f = ac.flight;
+      document.getElementById('sel-fno').textContent = `${f.flight_no} (${f.direction === 'DEP' ? '離澳' : '抵澳'})`;
+      document.getElementById('sel-airline').textContent = `${f.airline_name || f.airline_code} · ${f.direction === 'DEP' ? '往' : '自'} ${f.city}`;
+      document.getElementById('sel-phase').textContent = ac.phase;
+      const gType = ac.gateObj ? (ac.gateObj.isRemote ? '遠機位+接駁車' : '主航廈空橋') : '動態分配';
+      document.getElementById('sel-gate').textContent = `Gate ${f.assignedGate || '-'} (${gType})`;
+      document.getElementById('sel-time').textContent = `${f.sched_time || '--:--'} / ${f.actual_time || '預計'}`;
+      document.getElementById('sel-status').textContent = f.status_raw || f.status_type;
+      document.getElementById('btn-follow-ac').classList.toggle('warn-active', ATC.followSelected);
+    }
+
+    // 2D Radar Canvas Renderer
+    const radarCanvas = document.getElementById('radar-canvas');
+    const rCtx = radarCanvas.getContext('2d');
+
+    function draw2DRadar() {
+      const W = radarCanvas.width;
+      const H = radarCanvas.height;
+      rCtx.clearRect(0, 0, W, H);
+
+      rCtx.fillStyle = '#071120';
+      rCtx.fillRect(0, 0, W, H);
+
+      // Radar rings
+      rCtx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+      rCtx.lineWidth = 1;
+      for (const r of [45, 90, 135]) {
+        rCtx.beginPath();
+        rCtx.arc(W / 2, H / 2, r, 0, Math.PI * 2);
+        rCtx.stroke();
+      }
+
+      // World [-180..+180, -240..+240] -> Canvas
+      const mapX = (wx) => W / 2 + (wx - 20) * 1.15;
+      const mapY = (wz) => H / 2 + wz * 0.62;
+
+      // Apron block
+      rCtx.fillStyle = 'rgba(148, 163, 184, 0.22)';
+      rCtx.fillRect(mapX(-75), mapY(-150), 82, 300 * 0.62);
+
+      // North & South taxi bridges
+      rCtx.strokeStyle = 'rgba(250, 204, 21, 0.55)';
+      rCtx.lineWidth = 3;
+      for (const bz of [N_BRIDGE_Z, S_BRIDGE_Z]) {
+        rCtx.beginPath();
+        rCtx.moveTo(mapX(-4), mapY(bz));
+        rCtx.lineTo(mapX(RWY_X), mapY(bz));
+        rCtx.stroke();
+      }
+
+      // Runway 16/34
+      rCtx.strokeStyle = ATC.runwayClosed ? '#ef4444' : ATC.runwayOccupiedBy ? '#f59e0b' : '#38bdf8';
+      rCtx.lineWidth = 6;
+      rCtx.beginPath();
+      rCtx.moveTo(mapX(RWY_X), mapY(-166));
+      rCtx.lineTo(mapX(RWY_X), mapY(166));
+      rCtx.stroke();
+
+      // Plot active aircraft blips
+      rCtx.font = 'bold 14px Inter, sans-serif';
+      for (const ac of ATC.aircraft) {
+        const px = mapX(ac.mesh.root.position.x);
+        const py = mapY(ac.mesh.root.position.z);
+        if (px < 0 || px > W || py < 0 || py > H) continue;
+
+        const isDep = ac.flight.direction === 'DEP';
+        rCtx.fillStyle = ac.id === ATC.selectedId ? '#facc15' : isDep ? '#38bdf8' : '#34d399';
+        rCtx.beginPath();
+        rCtx.arc(px, py, ac.id === ATC.selectedId ? 5.5 : 4, 0, Math.PI * 2);
+        rCtx.fill();
+
+        rCtx.fillText(ac.flight.flight_no, px + 7, py + 4);
+      }
+
+      // Update lock telemetry counters
+      const rwyEl = document.getElementById('lock-rwy');
+      if (ATC.runwayClosed) {
+        rwyEl.textContent = 'NOTAM CLSD';
+        rwyEl.className = 'lock-clsd';
+      } else if (ATC.runwayOccupiedBy) {
+        const occ = ATC.aircraft.find((a) => a.id === ATC.runwayOccupiedBy);
+        rwyEl.textContent = occ ? occ.flight.flight_no : 'BUSY';
+        rwyEl.className = 'lock-busy';
+      } else if (ATC.clockSec < ATC.runwayCooldownUntil) {
+        rwyEl.textContent = `WAKE ${Math.ceil(ATC.runwayCooldownUntil - ATC.clockSec)}s`;
+        rwyEl.className = 'lock-busy';
+      } else {
+        rwyEl.textContent = 'CLEAR';
+        rwyEl.className = 'lock-ok';
+      }
+
+      const usedGates = GATES.filter((g) => g.occupiedBy !== null).length;
+      document.getElementById('lock-gates').textContent = `${usedGates} / ${GATES.length}`;
+
+      const nBridgeCnt = ATC.aircraft.filter(
+        (a) => a.phase === 'TAXI_IN_BRIDGE' && a.mesh.root.position.x > -2 && a.mesh.root.position.x < 80
+      ).length;
+      const sBridgeCnt = ATC.aircraft.filter(
+        (a) => a.phase === 'TAXI_OUT_BRIDGE' && a.mesh.root.position.x > -2 && a.mesh.root.position.x < 80
+      ).length;
+      document.getElementById('lock-nbridge').textContent = `${nBridgeCnt} 機`;
+      document.getElementById('lock-sbridge').textContent = `${sBridgeCnt} 機`;
+      document.getElementById('active-ac-count').textContent = String(ATC.aircraft.length);
+    }
+
+    // =========================================================================
+    // 10. FOUR EASTER EGGS (Typhoon 8, Fireworks [F], Supersonic [U], NOTAM [C])
+    // =========================================================================
+    let transientBannerMsg = '';
+    let transientBannerTimer = null;
+
+    function showTransientBanner(msg, durationMs = 3600) {
+      transientBannerMsg = msg;
+      updateAlertBanner();
+      if (transientBannerTimer) clearTimeout(transientBannerTimer);
+      transientBannerTimer = setTimeout(() => {
+        transientBannerMsg = '';
+        updateAlertBanner();
+      }, durationMs);
+    }
+
+    function updateAlertBanner() {
+      const banner = document.getElementById('alert-banner');
+      const txt = document.getElementById('alert-text');
+      if (ATC.runwayClosed) {
+        banner.style.background = 'rgba(220, 38, 38, 0.94)';
+        txt.textContent = '🚧 NOTAM: RWY 16/34 CLSD FOR SAFETY INSPECTION · 進場航機自動重飛';
+        banner.classList.add('show');
+      } else if (ATC.typhoonMode) {
+        banner.style.background = 'rgba(217, 119, 6, 0.95)';
+        txt.textContent = '🌀 澳門八號風球生效 · 強側風 48G65KT · 決策高度強制重飛 (GO-AROUND)';
+        banner.classList.add('show');
+      } else if (transientBannerMsg) {
+        banner.style.background = 'rgba(2, 132, 199, 0.94)';
+        txt.textContent = transientBannerMsg;
+        banner.classList.add('show');
+      } else {
+        banner.classList.remove('show');
+      }
+    }
+
+    // Egg 1: Typhoon Signal No. 8 Crosswind Go-Around (3x click ATC Tower or button)
+    function setTyphoonMode(active) {
+      ATC.typhoonMode = active;
+      ATC.typhoonTimer = active ? 28 : 0;
+      document.getElementById('egg-typhoon').classList.toggle('warn-active', active);
+      updateAlertBanner();
+
+      if (active) {
+        // Ensure an arrival aircraft is immediately on final approach to showcase crabbing + Go-Around
+        const hasArr = ATC.aircraft.some((a) => a.phase === 'APPROACH' && a.mesh.root.position.z > 200);
+        if (!hasArr) {
+          ATC.spawnAircraft(
+            {
+              key: `TYPHOON_NX_${Date.now()}`,
+              flight_no: 'NX819',
+              direction: 'ARR',
+              airline_code: 'NX',
+              airline_name: '澳門航空',
+              city: '台北',
+              gate: '3',
+              sched_time: getMacauDateParts().hhmm,
+              actual_time: '',
+              status_type: 'DELAYED',
+              status_raw: '側風進場重飛演練',
+            },
+            'ACTIVE'
+          );
+        }
+      }
+    }
+
+    // Egg 2: Macau Fireworks Display ('F')
+    const fireworks = [];
+    function launchMacauFireworks() {
+      showTransientBanner('🎆 澳門國際煙花匯演 · 路氹海空禮花施放中');
+      const palette = [0xff1e56, 0xf59e0b, 0x0ea5e9, 0x9333ea, 0x10b981];
+      for (let b = 0; b < 6; b++) {
+        setTimeout(() => {
+          const cx = -95 + (Math.random() - 0.5) * 90;
+          const cy = 58 + Math.random() * 32;
+          const cz = -90 + (Math.random() - 0.5) * 160;
+          const count = 95;
+          const posArr = new Float32Array(count * 3);
+          const velArr = [];
+          for (let i = 0; i < count; i++) {
+            posArr[i * 3] = cx;
+            posArr[i * 3 + 1] = cy;
+            posArr[i * 3 + 2] = cz;
+            const theta = Math.random() * Math.PI * 2;
+            const phi = Math.acos(2 * Math.random() - 1);
+            const spd = 20 + Math.random() * 26;
+            velArr.push(
+              Math.sin(phi) * Math.cos(theta) * spd,
+              Math.cos(phi) * spd,
+              Math.sin(phi) * Math.sin(theta) * spd
+            );
+          }
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+          const mat = new THREE.PointsMaterial({
+            color: palette[b % palette.length],
+            size: 3.8,
+            transparent: true,
+            opacity: 1,
+          });
+          const pts = new THREE.Points(geo, mat);
+          scene.add(pts);
+          fireworks.push({ pts, geo, mat, velArr, life: 2.6 });
+        }, b * 340);
+      }
+    }
+
+    // Egg 3: Supersonic Low-Pass Flyby with Mach Vapor Cone ('U')
+    let supersonicJet = null;
+    function triggerSupersonicFlyby() {
+      if (supersonicJet) return;
+      showTransientBanner('⚡ LOW-PASS FLYBY · 超音速戰機 RWY 34 馬赫音爆低空通場');
+      const g = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.85, roughness: 0.25 });
+      const jetFuse = new THREE.Mesh(new THREE.ConeGeometry(0.95, 13.5, 10), bodyMat);
+      jetFuse.rotation.x = -Math.PI / 2;
+      g.add(jetFuse);
+
+      const deltaWing = new THREE.Mesh(new THREE.ConeGeometry(5.8, 7.5, 3), bodyMat);
+      deltaWing.rotation.x = -Math.PI / 2;
+      deltaWing.scale.set(1, 0.08, 1);
+      deltaWing.position.z = 1.5;
+      g.add(deltaWing);
+
+      // Mach Vapor Cone
+      const vaporMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false,
+      });
+      const vaporCone = new THREE.Mesh(new THREE.ConeGeometry(4.8, 5.2, 20, 1, true), vaporMat);
+      vaporCone.rotation.x = -Math.PI / 2;
+      vaporCone.position.z = 1.2;
+      g.add(vaporCone);
+
+      // Afterburner flame
+      const flameMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9 });
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.7, 5.5, 10), flameMat);
+      flame.rotation.x = Math.PI / 2;
+      flame.position.z = 8.8;
+      g.add(flame);
+
+      g.position.set(RWY_X, 14, 340);
+      scene.add(g);
+      supersonicJet = { mesh: g, vaporMat, flameMat };
+    }
+
+    // Egg 4: Runway Closure NOTAM + Flashing Red X + Inspection Car ('C')
+    function toggleNotamClosure() {
+      ATC.runwayClosed = !ATC.runwayClosed;
+      notamGroup.visible = ATC.runwayClosed;
+      document.getElementById('egg-notam').classList.toggle('warn-active', ATC.runwayClosed);
+      updateAlertBanner();
+    }
+
+    // =========================================================================
+    // 11. POINTER (< 5px DRAG THRESHOLD) & UI EVENT BINDINGS
+    // =========================================================================
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    let pointerDownXY = { x: 0, y: 0 };
+    let towerClicks = [];
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      pointerDownXY = { x: e.clientX, y: e.clientY };
+    });
+
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      const dx = e.clientX - pointerDownXY.x;
+      const dy = e.clientY - pointerDownXY.y;
+      if (Math.hypot(dx, dy) >= 5) return; // Dragged camera -> ignore selection click
+
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+
+      // 1. Check Control Tower triple-click Easter Egg
+      const towerHit = raycaster.intersectObject(towerHitBox, false);
+      if (towerHit.length > 0) {
+        const now = performance.now();
+        towerClicks = towerClicks.filter((t) => now - t < 1300);
+        towerClicks.push(now);
+        if (towerClicks.length >= 3) {
+          towerClicks = [];
+          setTyphoonMode(!ATC.typhoonMode);
+        }
+        return;
+      }
+
+      // 2. Check Aircraft selection
+      const hitTargets = ATC.aircraft.map((a) => a.mesh.hitMesh);
+      const hits = raycaster.intersectObjects(hitTargets, false);
+      if (hits.length > 0) {
+        const acId = hits[0].object.userData.aircraftId;
+        selectAircraft(acId, false);
+      } else {
+        ATC.selectedId = null;
+        ATC.followSelected = false;
+        document.getElementById('selected-card').classList.remove('show');
+        renderFidsList();
+      }
+    });
+
+    // Mode Buttons (Always triggers hardReset via switchOperationalMode)
+    document.querySelectorAll('[data-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        modeOverride = btn.dataset.mode;
+        const autoEval = evaluateAutoMode();
+        const target = modeOverride === 'AUTO' ? autoEval.mode : modeOverride;
+        switchOperationalMode(target, modeOverride === 'AUTO' ? autoEval.reason : `手動強制覆寫：${target} 模式`);
+      });
+    });
+
+    // Theme Buttons
+    document.getElementById('btn-theme-day').addEventListener('click', () => { themePref = 'DAY'; syncThemeFromPref(); });
+    document.getElementById('btn-theme-night').addEventListener('click', () => { themePref = 'NIGHT'; syncThemeFromPref(); });
+    document.getElementById('btn-theme-auto').addEventListener('click', () => { themePref = 'AUTO'; syncThemeFromPref(); });
+
+    // Camera Reset & Follow
+    document.getElementById('btn-cam-reset').addEventListener('click', () => {
+      ATC.followSelected = false;
+      camera.position.copy(DEFAULT_CAM_POS);
+      controls.target.copy(DEFAULT_CAM_TARGET);
+    });
+    document.getElementById('btn-follow-ac').addEventListener('click', () => {
+      ATC.followSelected = !ATC.followSelected;
+      document.getElementById('btn-follow-ac').classList.toggle('warn-active', ATC.followSelected);
+    });
+    document.getElementById('btn-close-sel').addEventListener('click', () => {
+      ATC.selectedId = null;
+      ATC.followSelected = false;
+      document.getElementById('selected-card').classList.remove('show');
+      renderFidsList();
+    });
+
+    // FIDS Panel Controls
+    document.getElementById('fids-toggle').addEventListener('click', () => {
+      const p = document.getElementById('fids-panel');
+      const collapsed = p.classList.toggle('collapsed');
+      document.getElementById('fids-chevron').textContent = collapsed ? '展開 ▼' : '收合 ▲';
+    });
+    document.querySelectorAll('[data-fids]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        fidsFilter = btn.dataset.fids;
+        document.querySelectorAll('[data-fids]').forEach((b) => b.classList.toggle('active', b === btn));
+        renderFidsList();
+      });
+    });
+    document.getElementById('opdate-select').addEventListener('change', (e) => {
+      selectedOpDate = e.target.value;
+      switchOperationalMode(currentMode);
+    });
+
+    // Replay Controls (Slider drag invokes ATC.hardReset via jumpReplayToOffset)
+    const replaySlider = document.getElementById('replay-slider');
+    replaySlider.addEventListener('input', () => {
+      jumpReplayToOffset(Number(replaySlider.value));
+    });
+    document.getElementById('btn-replay-play').addEventListener('click', (e) => {
+      replayPlaying = !replayPlaying;
+      e.currentTarget.textContent = replayPlaying ? '⏸ 暫停' : '▶ 播放';
+    });
+    document.querySelectorAll('#replay-speed-seg [data-speed]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        replaySpeed = Number(btn.dataset.speed);
+        document.querySelectorAll('#replay-speed-seg [data-speed]').forEach((b) => b.classList.toggle('active', b === btn));
+      });
+    });
+
+    // Easter Egg Buttons & Keyboard Shortcuts
+    document.getElementById('egg-typhoon').addEventListener('click', () => setTyphoonMode(!ATC.typhoonMode));
+    document.getElementById('egg-fireworks').addEventListener('click', launchMacauFireworks);
+    document.getElementById('egg-supersonic').addEventListener('click', triggerSupersonicFlyby);
+    document.getElementById('egg-notam').addEventListener('click', toggleNotamClosure);
+
+    window.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+      const k = e.key.toUpperCase();
+      if (k === 'F') launchMacauFireworks();
+      else if (k === 'U') triggerSupersonicFlyby();
+      else if (k === 'C') toggleNotamClosure();
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // =========================================================================
+    // 12. MAIN ANIMATION LOOP
+    // =========================================================================
+    let lastFrameTime = performance.now();
+    let hudTickAccum = 0;
+
+    function animate(nowMs) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (nowMs - lastFrameTime) / 1000);
+      lastFrameTime = nowMs;
+
+      // 1. Determine animation speed multiplier for current mode
+      let animMult = 1.0;
+      if (currentMode === 'REPLAY') {
+        if (replayPlaying) {
+          animMult = replaySpeed === 1 ? 1.0 : replaySpeed === 10 ? 2.3 : 4.0;
+          // Advance replay timeline clock (minutes)
+          replayMinuteOffset += (dt * replaySpeed) / 60;
+          if (replayMinuteOffset >= 1200) {
+            jumpReplayToOffset(0);
+          } else {
+            replaySlider.value = String(Math.floor(replayMinuteOffset));
+            const curEpoch = opDateStartEpoch(selectedOpDate) + replayMinuteOffset * 60_000;
+            const flights = getActiveBucketFlights();
+            for (const f of flights) {
+              if (
+                f.status_type !== 'CANCELLED' &&
+                !ATC.spawnedKeys.has(f.key) &&
+                !ATC.spawnQueue.some((q) => q.flight.key === f.key) &&
+                f.event_ts <= curEpoch
+              ) {
+                ATC.spawnedKeys.add(f.key);
+                if (ATC.spawnQueue.length < 10) {
+                  ATC.spawnQueue.push({ flight: f, mode: 'ACTIVE' });
+                }
+              }
+            }
+          }
+        } else {
+          animMult = 0;
+        }
+      } else if (currentMode === 'SIM') {
+        if (ATC.clockSec >= simNextSpawnAt && ATC.aircraft.length < 11) {
+          const tpl = SIM_TEMPLATES[simCounter % SIM_TEMPLATES.length];
+          const dir = simCounter % 2 === 0 ? 'DEP' : 'ARR';
+          simCounter++;
+          ATC.spawnAircraft(
+            {
+              key: `SIM_${simCounter}`,
+              flight_no: tpl.flight_no,
+              direction: dir,
+              airline_code: tpl.airline_code,
+              airline_name: tpl.airline_name,
+              city: tpl.city,
+              gate: tpl.gate,
+              sched_time: getMacauDateParts().hhmm,
+              actual_time: '',
+              status_type: dir === 'DEP' ? 'BOARDING' : 'ESTIMATED',
+              status_raw: dir === 'DEP' ? '模擬離場' : '模擬進場',
+            },
+            'ACTIVE'
+          );
+          simNextSpawnAt = ATC.clockSec + 13 + Math.random() * 8;
+          renderFidsList();
+        }
+      }
+
+      // 2. Step ATC Finite State Machine
+      ATC.update(dt, animMult);
+
+      // 3. Ambient World Animations (Sea Waves, LRT Train, Tower Radar, Marshals, Bridge Cars, Patrol Vehicles)
+      TEX.seaBump.offset.x = (TEX.seaBump.offset.x + dt * 0.022) % 1;
+      TEX.seaBump.offset.y = (TEX.seaBump.offset.y + dt * 0.015) % 1;
+
+      // Macau LRT Airport Station Shuttle Cycle (smooth stop at station Z = -10)
+      const lrtCycle = (nowMs * 0.00028) % (Math.PI * 2);
+      lrtTrain.position.z = -10 + Math.sin(lrtCycle) * 128;
+
+      towerRadar.rotation.y += dt * 1.8;
+
+      for (const m of marshals) {
+        const wave = Math.sin(nowMs * 0.0055 + m.phase) * 0.55;
+        m.leftArm.rotation.z = 0.5 + wave;
+        m.rightArm.rotation.z = -0.5 - wave;
+      }
+
+      for (const sc of serviceCars) {
+        sc.z += sc.dir * 8.5 * dt;
+        if (sc.z > 138) sc.dir = -1;
+        if (sc.z < -138) sc.dir = 1;
+        sc.mesh.position.z = sc.z;
+        sc.mesh.rotation.y = sc.dir > 0 ? 0 : Math.PI;
+      }
+
+      for (let i = 0; i < CAR_COUNT; i++) {
+        const c = carData[i];
+        c.x += c.dir * c.speed * dt;
+        if (c.x > 195) c.x = -195;
+        if (c.x < -195) c.x = 195;
+        dummy.position.set(c.x, 10.15, -235 + (c.dir > 0 ? 2.0 : -2.0));
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        bridgeCarsIM.setMatrixAt(i, dummy.matrix);
+      }
+      bridgeCarsIM.instanceMatrix.needsUpdate = true;
+
+      // 4. Easter Egg Animations
+      if (ATC.runwayClosed) {
+        const blink = Math.sin(nowMs * 0.012) > 0;
+        redXMat.color.setHex(blink ? 0xff1e1e : 0x7f1d1d);
+        inspectCar.position.z = Math.sin(nowMs * 0.0007) * 125;
+        inspectCar.rotation.y = Math.cos(nowMs * 0.0007) >= 0 ? 0 : Math.PI;
+      }
+
+      if (supersonicJet) {
+        supersonicJet.mesh.position.z -= 235 * dt;
+        if (supersonicJet.mesh.position.z < -30) {
+          supersonicJet.mesh.position.y += 95 * dt;
+          supersonicJet.mesh.rotation.x = 0.42;
+        }
+        if (supersonicJet.mesh.position.z < -480 || supersonicJet.mesh.position.y > 290) {
+          scene.remove(supersonicJet.mesh);
+          supersonicJet.vaporMat.dispose();
+          supersonicJet.flameMat.dispose();
+          supersonicJet = null;
+        }
+      }
+
+      for (let i = fireworks.length - 1; i >= 0; i--) {
+        const fw = fireworks[i];
+        fw.life -= dt;
+        const arr = fw.geo.attributes.position.array;
+        for (let k = 0; k < fw.velArr.length / 3; k++) {
+          fw.velArr[k * 3 + 1] -= 9.8 * dt; // Gravity
+          arr[k * 3] += fw.velArr[k * 3] * dt;
+          arr[k * 3 + 1] += fw.velArr[k * 3 + 1] * dt;
+          arr[k * 3 + 2] += fw.velArr[k * 3 + 2] * dt;
+        }
+        fw.geo.attributes.position.needsUpdate = true;
+        fw.mat.opacity = Math.max(0, fw.life / 2.4);
+        if (fw.life <= 0) {
+          scene.remove(fw.pts);
+          fw.geo.dispose();
+          fw.mat.dispose();
+          fireworks.splice(i, 1);
+        }
+      }
+
+      // 5. Camera Follow Selected Aircraft
+      if (ATC.selectedId) {
+        const selAc = ATC.aircraft.find((a) => a.id === ATC.selectedId);
+        if (selAc) {
+          if (ATC.followSelected) {
+            controls.target.lerp(selAc.mesh.root.position, Math.min(1, dt * 6));
+          }
+        }
+      }
+
+      // 6. Periodic 4Hz HUD & Radar Refresh
+      hudTickAccum += dt;
+      if (hudTickAccum >= 0.25) {
+        hudTickAccum = 0;
+        const macauNow = getMacauDateParts();
+        document.getElementById('macau-clock').textContent = macauNow.timeStr;
+        if (themePref === 'AUTO') syncThemeFromPref();
+        if (currentMode === 'REPLAY') updateReplayClockLabel();
+        if (ATC.selectedId) {
+          const selAc = ATC.aircraft.find((a) => a.id === ATC.selectedId);
+          if (selAc) updateSelectedCard(selAc);
+        }
+        draw2DRadar();
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    // Boot Dashboard & Schedule 5-minute LIVE JSON Polling
+    loadAndSyncData(true);
+    setInterval(() => loadAndSyncData(false), 5 * 60 * 1000);
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
